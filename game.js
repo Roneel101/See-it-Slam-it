@@ -46,7 +46,9 @@ function nextLetter(){
 function newGame(target=10){
   game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,locked:[],votes:{},msg:'',sound:'',n:0};
 }
+function stopHosting(){guests.clear();game=null}
 function send(){
+  if(!game)return;
   const s={...game,host:me};
   guests.forEach((color,c)=>c.open&&c.send({state:s,you:color}));
   show(s);
@@ -107,13 +109,14 @@ function start(){
 function welcome(conn){
   conn.on('open',()=>{guests.set(conn,null);send()});
   conn.on('data',a=>{
-    if(!a||typeof a!=='object')return;
+    if(!game||!a||typeof a!=='object')return;
     const color=act(guests.get(conn)??null,a);
     // forget any older connection from before a refresh
     if(color)guests.forEach((c,old)=>old!==conn&&c===color&&guests.set(old,null));
     guests.set(conn,color);send();
   });
   conn.on('close',()=>{
+    if(!game)return;
     const color=guests.get(conn);guests.delete(conn);
     if(color){
       if(game.phase==='lobby')delete game.players[color];else game.players[color].online=false;
@@ -131,7 +134,8 @@ function hostGame(){
   peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
   peer.on('open',send);
   peer.on('connection',welcome);
-  peer.on('disconnected',()=>!peer.destroyed&&peer.reconnect());
+  const mine=peer;
+  peer.on('disconnected',()=>peer===mine&&!mine.destroyed&&mine.reconnect());
   peer.on('error',e=>{
     if(e.type==='unavailable-id'){peer.destroy();hostGame()}
     else if(!state)fail("Couldn't start a game. Check your internet and try again.");
@@ -150,9 +154,23 @@ function joinGame(c){
       const last=sessionStorage.getItem('color-'+code);
       if(first&&!me&&last)tap({type:'color',color:last});
     });
-    hostConn.on('close',()=>{state=null;fail('The game ended (the phone that started it left).')});
+    const mine=peer;
+    hostConn.on('close',()=>{if(peer!==mine)return; // we left on purpose
+      state=null;fail('The game ended (the phone that started it left).')});
   });
   peer.on('error',()=>{clearTimeout(giveUp);fail("Couldn't find that game. Check the code.")});
+}
+function leave(){
+  if(isHost&&!confirm('Leave? This ends the game for everyone.'))return;
+  const old=peer;peer=null;
+  $('error').textContent='';
+  sessionStorage.removeItem('color-'+code);
+  if(isHost){stopHosting();isHost=false}
+  old?.destroy();
+  hostConn=state=me=null;shown='';heard=0;
+  $('error').textContent='';$('code').value='';$('share').textContent='Copy invite link';
+  history.replaceState(null,'',location.pathname);
+  screen('home');
 }
 function tap(a){
   if(a.type==='color')a.pid=pid;
@@ -241,6 +259,7 @@ function show(s){
 $('host').onclick=()=>{$('error').textContent='';state=null;hostGame()};
 $('join').onsubmit=e=>{e.preventDefault();$('error').textContent='Connecting…';state=null;joinGame($('code').value.trim())};
 $('start').onclick=start;
+document.querySelectorAll('.menu').forEach(b=>b.onclick=leave);
 $('again').onclick=()=>{game.phase='lobby';for(const c of Object.keys(game.players))if(!game.players[c].online)delete game.players[c];send()};
 $('share').onclick=async()=>{
   const link=`${location.origin}${location.pathname}?room=${code}`;
