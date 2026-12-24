@@ -21,7 +21,7 @@ function randomCard(taken=[]){
 }
 const PREFIX='letterswat-';
 const $=id=>document.getElementById(id);
-let peer,hostConn,state,me=null,isHost=false,code='',tv=false; // tv: a big screen that only watches
+let peer,hostConn,state,me=null,isHost=false,code='',tv=false,retryUntil=0; // tv: a big screen that only watches
 
 // lets a phone that dropped or refreshed reclaim its own color
 const pid=localStorage.pid??=Math.random().toString(36).slice(2);
@@ -46,26 +46,66 @@ function nextLetter(){
 }
 
 function newGame(target=10){
-  game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,locked:[],votes:{},msg:'',sound:'',n:0};
+  game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,locked:[],votes:{},msg:'',sound:'',n:0,penalty:true,timer:0,left:0,round:0};
 }
-function stopHosting(){guests.clear();game=null}
+function stopHosting(){clearInterval(clock);clearTimeout(judge);pending=[];guests.clear();game=null}
+// the host keeps a copy, so a closed tab or a locked phone does not lose the game
+function save(){localStorage.saved=JSON.stringify({code,me,game,at:Date.now()})}
+function savedGame(){
+  try{const s=JSON.parse(localStorage.saved);return Date.now()-s.at<12*3600e3?s:null}catch{return null}
+}
 function send(){
   if(!game)return;
+  save();
   const s={...game,host:me};
   guests.forEach((color,c)=>c.open&&c.send({state:s,you:color}));
   show(s);
 }
 function sound(name){game.sound=name;game.n++}
+let clock,judge,pending=[];
+const SLAM_WINDOW=350;
+function openRound(msg){
+  clearInterval(clock);clearTimeout(judge);pending=[];
+  Object.assign(game,{phase:'open',msg,round:game.round+1,left:game.timer});
+  if(!game.timer)return;
+  const round=game.round;
+  clock=setInterval(()=>{
+    if(!game||game.phase!=='open'||game.round!==round)return clearInterval(clock);
+    if(pending.length)return; // someone is already in
+    if(--game.left<=0){clearInterval(clock);newCards();ready("Time's up! New picture.");sound('no')}
+    else if(game.left<=3)sound('tick');
+    send();
+  },1000);
+}
+// Each phone reports how fast it reacted after it saw the letter. Waiting a
+// moment and taking the fastest stops the host phone from always winning ties.
+function slam(color,ms){
+  const round=game.round;
+  if(pending.some(p=>p.color===color))return;
+  pending.push({color,ms:Math.max(0,+ms||0)});
+  if(pending.length>1)return;
+  judge=setTimeout(()=>{
+    if(!game||game.phase!=='open'||game.round!==round)return;
+    const first=pending.filter(p=>game.players[p.color]?.online).sort((a,b)=>a.ms-b.ms)[0];
+    pending=[];
+    if(!first)return;
+    clearInterval(clock);
+    Object.assign(game,{phase:'vote',left:0,buzzer:first.color,votes:{},msg:`${label(first.color)} slammed! Say your word, then everyone votes.`});
+    sound('slam');send();
+  },SLAM_WINDOW);
+}
 function ready(msg){
-  Object.assign(game,{phase:'ready',letter:'?',buzzer:null,locked:[],votes:{},msg});
+  clearInterval(clock);
+  Object.assign(game,{phase:'ready',left:0,letter:'?',buzzer:null,locked:[],votes:{},msg});
 }
 function reject(why){
   sound('no');
-  const color=game.buzzer,who=label(color);
-  game.players[color].score--;game.locked.push(color);
+  const color=game.buzzer,who=label(color),cost=game.penalty?' loses a point and':'';
+  if(game.penalty)game.players[color].score--;
+  game.locked.push(color);
   Object.assign(game,{buzzer:null,votes:{}});
-  if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, new picture!`)}
-  else Object.assign(game,{phase:'open',msg:`${why} ${who} loses a point and is out for this letter. Slam it!`});
+  if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} No winner, new picture!`)}
+  else openRound(`${why} ${who}${cost} is out for this letter. Slam it!`);
 }
 function accept(){
   const who=label(game.buzzer),p=game.players[game.buzzer];
@@ -77,7 +117,7 @@ function accept(){
 }
 function countVotes(){
   if(!others().length){
-    Object.assign(game,{phase:'open',buzzer:null,votes:{},msg:'Nobody left to vote. Slam again!'});return;
+    Object.assign(game,{buzzer:null,votes:{}});openRound('Nobody left to vote. Slam again!');return;
   }
   const v=Object.values(game.votes),agree=v.filter(Boolean).length;
   // a tie goes to the answerer
@@ -96,15 +136,13 @@ function act(color,a){
   if(!color)return color;
   if(a.type==='name'){game.players[color].name=clean(a.name);return color}
   const g=game;
-  if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=nextLetter();g.msg='Slam it!';sound('flip')}
-  else if(a.type==='slam'&&g.phase==='open'&&!g.locked.includes(color)){
-    Object.assign(g,{phase:'vote',buzzer:color,votes:{},msg:`${label(color)} slammed! Say your word, then everyone votes.`});sound('slam');
-  }
+  if(a.type==='flip'&&g.phase==='ready'){g.letter=nextLetter();openRound('Slam it!');sound('flip')}
+  else if(a.type==='slam'&&g.phase==='open'&&a.round===g.round&&!g.locked.includes(color))slam(color,a.ms);
   else if(a.type==='vote'&&g.phase==='vote'&&color!==g.buzzer){
     g.votes[color]=!!a.agree;
     if(others().every(c=>c in g.votes))countVotes();
   }
-  else if(a.type==='letter'&&g.phase==='open'){g.letter=nextLetter();g.locked=[];g.msg='New letter. Slam it!';sound('flip')}
+  else if(a.type==='letter'&&g.phase==='open'){g.letter=nextLetter();g.locked=[];openRound('New letter. Slam it!');sound('flip')}
   else if(a.type==='skip'&&g.phase==='open'){newCards();ready('No winner. New picture!')}
   return color;
 }
@@ -134,44 +172,77 @@ function welcome(conn){
 }
 
 // ---------- connecting ----------
-function fail(text){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';screen('home');$('error').textContent=text}
+function fail(text){
+  const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';
+  screen('home');$('error').textContent=text;offerResume();
+}
 // drop any earlier attempt, for example after a double tap on Join
-function reset(){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';heard=0}
-function hostGame(){
-  reset();tv=false;
-  code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
-  isHost=true;guests.clear();newGame();
+function reset(){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';heard=0;round=0;slammed=0}
+const newCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+// with saved set, carry on an earlier game under the same code
+function hostGame(saved,tries=0){
+  reset();tv=false;retryUntil=0;isHost=true;guests.clear();
+  if(saved){
+    code=saved.code;game=saved.game;
+    Object.values(game.players).forEach(p=>p.online=false);
+    me=game.players[saved.me]?saved.me:null;
+    if(me)game.players[me].online=true;
+    if(game.phase==='open'||game.phase==='vote')ready('Game resumed. Tap Flip when everyone is back.');
+  }else{code=newCode();newGame()}
   const mine=peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
   mine.on('open',()=>peer===mine&&send());
   mine.on('connection',c=>peer===mine&&welcome(c));
   mine.on('disconnected',()=>peer===mine&&!mine.destroyed&&mine.reconnect());
   mine.on('error',e=>{
     if(peer!==mine||state)return; // a running game carries on
-    if(e.type==='unavailable-id')hostGame();
+    if(e.type==='unavailable-id'&&!saved)hostGame();
+    // the server can take a little while to free the old code
+    else if(e.type==='unavailable-id'&&tries<20){
+      $('error').textContent='Reopening your game…';
+      setTimeout(()=>peer===mine&&hostGame(saved,tries+1),3000);
+    }
     else fail("Couldn't start a game. Check your internet and try again.");
   });
 }
-function joinGame(c,asTv=false){
-  reset();
+// the connection dropped: keep trying for two minutes before giving up
+function retry(){
+  if(Date.now()>retryUntil){retryUntil=0;$('code').value=code;fail('Lost the connection. Tap Join to get back in.');return}
+  $('msg').textContent=$('wait').textContent='Reconnecting…';
+  const old=peer;peer=null;old?.destroy();state=hostConn=null;
+  const wait=peer={destroy(){}}; // stands in until the next attempt
+  setTimeout(()=>peer===wait&&joinGame(code,tv,true),2000);
+}
+function joinGame(c,asTv=false,again=false){
+  if(!again){reset();retryUntil=0;slammed=0}else{const old=peer;peer=null;old?.destroy();state=hostConn=null}
   code=c.toUpperCase();isHost=false;tv=asTv;
   const mine=peer=new Peer(window.PEER_OPTIONS);
-  setTimeout(()=>{if(peer===mine&&!state)fail("Couldn't reach that game. Check the code and try again.")},12000);
+  const lost=text=>{
+    if(peer!==mine)return; // we left on purpose
+    if(retryUntil)retry();else fail(text);
+  };
+  setTimeout(()=>{if(!state)lost("Couldn't reach that game. Check the code and try again.")},again?6000:12000);
   mine.on('open',()=>{
     if(peer!==mine||hostConn)return;
     hostConn=mine.connect(PREFIX+code,{reliable:true});
     hostConn.on('data',d=>{
       if(peer!==mine)return;
-      const first=!state;me=d.you;show(d.state);
+      if(d.bye){retryUntil=0;fail('The host ended the game.');return}
+      const first=!state;me=d.you;retryUntil=0;show(d.state);
       // after a refresh or a drop, take the same color again
       const last=sessionStorage.getItem('color-'+code);
       if(first&&!me&&last&&!tv)tap({type:'color',color:last});
     });
     hostConn.on('close',()=>{
-      if(peer!==mine)return; // we left on purpose
-      $('code').value=code;fail('Lost the connection. Tap Join to get back in.');
+      if(peer!==mine)return;
+      retryUntil||=Date.now()+120000;retry();
     });
   });
-  mine.on('error',()=>{if(peer===mine&&!state)fail("Couldn't find that game. Check the code.")});
+  mine.on('error',()=>{if(!state)lost("Couldn't find that game. Check the code.")});
+}
+function offerResume(){
+  const s=savedGame();
+  $('resume').hidden=!s;
+  if(s)$('resume').textContent=`↩ Resume your game ${s.code}`;
 }
 // keep the screen awake during a game: a sleeping phone drops out and stalls the vote
 let wake,waking=false;
@@ -183,16 +254,19 @@ async function stayAwake(){
 }
 function leave(){
   if(isHost&&!confirm('Leave? This ends the game for everyone.'))return;
-  const old=peer;peer=null;
-  $('error').textContent='';
+  const old=peer;peer=null;retryUntil=0;
   sessionStorage.removeItem('color-'+code);
-  if(isHost){stopHosting();isHost=false}
-  old?.destroy();
-  hostConn=state=me=null;shown='';heard=0;
+  if(isHost){
+    // tell the others this is on purpose, then give the message time to arrive
+    guests.forEach((_,c)=>c.open&&c.send({bye:true}));
+    stopHosting();isHost=false;delete localStorage.saved;
+    setTimeout(()=>old?.destroy(),300);
+  }else old?.destroy();
+  hostConn=state=me=null;shown='';heard=0;round=0;
   wake?.release();
-  $('code').value='';$('share').textContent='Copy invite link';
+  $('error').textContent='';$('code').value='';$('share').textContent='Copy invite link';
   history.replaceState(null,'',location.pathname);
-  screen('home');
+  screen('home');offerResume();
 }
 function tap(a){
   if(a.type==='color'){a.pid=pid;a.name=$('name').value}
@@ -214,6 +288,7 @@ addEventListener('pointerdown',()=>{audio??=new AudioContext();audio.resume()});
 const SOUND={
   flip:()=>beep(600,.08,'triangle'),
   slam:()=>beep(110,.25),
+  tick:()=>beep(900,.05,'sine'),
   yes:()=>{beep(523,.12,'triangle');beep(784,.25,'triangle',.12)},
   no:()=>beep(160,.35,'sawtooth'),
   win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.15))
@@ -231,12 +306,33 @@ function tile(color,p,extra=''){
   score.textContent=p.score;
   el.append(dot,who,score);return el;
 }
-let shown='';
+let shown='',round=0,sawRound=0,slammed=0;
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  for(let i=0;i<120;i++){
+    const bit=document.createElement('i');bit.className='confetti';
+    bit.style.left=Math.random()*100+'vw';bit.style.background=Object.values(COLORS)[i%6];
+    document.body.append(bit);
+    bit.animate([{transform:'translateY(0) rotate(0)'},{transform:`translate(${Math.random()*160-80}px,110vh) rotate(${Math.random()*900}deg)`}],
+      {duration:2200+Math.random()*1800,delay:Math.random()*900,easing:'ease-in'}).onfinish=()=>bit.remove();
+  }
+}
+let drawn='';
+function drawQR(){
+  const link=`${location.origin}${location.pathname}?room=${code}`;
+  if(drawn===link)return;
+  drawn=link;
+  const q=qrcode(0,'M');q.addData(link);q.make();
+  $('qr').innerHTML=q.createSvgTag({cellSize:4,margin:8,scalable:true});
+}
 function pop(el){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     el.animate([{transform:'scale(.6) rotate(-6deg)',opacity:0},{transform:'scale(1.06) rotate(1deg)',opacity:1},{transform:'none'}],{duration:350,easing:'ease-out'});
 }
 function show(s){
+  // start the reaction clock when this screen first shows a new round
+  if(s.phase==='open'&&s.round!==round){round=s.round;sawRound=performance.now()}
+  const won=s.phase==='over'&&state?.phase!=='over';
   state=s;
   stayAwake();
   if(me)sessionStorage.setItem('color-'+code,me);
@@ -248,6 +344,7 @@ function show(s){
   if(s.phase==='lobby'||(!me&&!tv)){
     screen('lobby');
     $('room').textContent=code;
+    drawQR();
     $('share').hidden=$('pickhead').hidden=$('name').hidden=tv;
     if(tv){
       $('colors').replaceChildren(...playing.map(([color,p])=>tile(color,p,'joined')));
@@ -267,12 +364,20 @@ function show(s){
       b.disabled=taken&&name!==me;b.setAttribute('aria-pressed',name===me);
     });
     $('hostonly').hidden=$('start').hidden=!isHost||s.phase!=='lobby';
-    [...$('target').children].forEach(b=>b.setAttribute('aria-pressed',+b.textContent===s.target));
+    document.querySelectorAll('[data-opt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.value===String(s[b.dataset.opt])));
     $('start').disabled=!me||playing.length<2;
     $('wait').textContent=!me?'Tap a color to join.':playing.length<2?'Waiting for at least one more player…':isHost?`${playing.length} players in.`:'Waiting for the game to start…';
     return;
   }
   screen('game');
+  const over=s.phase==='over';
+  $('cards').hidden=$('letter').hidden=over;
+  $('final').hidden=!over;
+  if(over)$('final').replaceChildren(...Object.entries(s.players).sort((a,b)=>b[1].score-a[1].score).map(([color,p],i)=>{
+    const el=tile(color,p);el.querySelector('i').textContent=['🥇','🥈','🥉'][i]??i+1;return el;
+  }));
+  if(won)confetti();
+  $('count').hidden=!s.left;$('count').textContent=`⏱ ${s.left}`;
   $('scores').replaceChildren(...Object.entries(s.players).map(([color,p])=>tile(color,p,color===s.buzzer?'active':'')));
   $('ranking').replaceChildren(...Object.entries(s.players).sort((a,b)=>b[1].score-a[1].score)
     .map(([color,p])=>tile(color,p,color===s.buzzer?'active':'')));
@@ -307,15 +412,22 @@ function show(s){
   $('again').hidden=s.phase!=='over'||!isHost;
   $('slam').style.setProperty('--c',COLORS[me]);
   $('slam').hidden=s.phase==='over';
-  $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
+  $('slam').disabled=s.phase!=='open'||s.locked.includes(me)||slammed===s.round;
   if(tv)['flip','yes','no','skip','newletter','again','slam'].forEach(id=>$(id).hidden=true);
 }
 
-[5,10,15].forEach(n=>{
-  const b=document.createElement('button');b.className='plain';b.textContent=n;
-  b.onclick=()=>{game.target=n;send()};$('target').append(b);
-});
-$('host').onclick=()=>{$('error').textContent='';state=null;hostGame()};
+function choices(id,key,list){
+  list.forEach(([text,value])=>{
+    const b=document.createElement('button');b.className='plain';b.textContent=text;
+    b.dataset.opt=key;b.dataset.value=value;
+    b.onclick=()=>{game[key]=value;send()};$(id).append(b);
+  });
+}
+choices('target','target',[[5,5],[10,10],[15,15]]);
+choices('penalty','penalty',[['On',true],['Off',false]]);
+choices('limit','timer',[['Off',0],['15s',15],['30s',30]]);
+$('host').onclick=()=>{$('error').textContent='';hostGame()};
+$('resume').onclick=()=>{const s=savedGame();if(s){$('error').textContent='Reopening your game…';hostGame(s)}};
 $('join').onsubmit=e=>{e.preventDefault();$('error').textContent='Connecting…';state=null;joinGame($('code').value.trim())};
 $('watch').onclick=()=>{
   if(!$('code').reportValidity())return;
@@ -331,8 +443,13 @@ $('share').onclick=async()=>{
   try{await navigator.clipboard.writeText(link);$('share').textContent='Link copied!'}
   catch{$('share').textContent=link}
 };
-$('slam').onpointerdown=()=>tap({type:'slam'});
-$('slam').onclick=e=>{if(!e.detail)tap({type:'slam'})}; // keyboard
+function mySlam(){
+  if(state?.phase!=='open'||slammed===state.round)return;
+  slammed=state.round;$('slam').disabled=true;
+  tap({type:'slam',round:state.round,ms:performance.now()-sawRound});
+}
+$('slam').onpointerdown=mySlam;
+$('slam').onclick=e=>{if(!e.detail)mySlam()}; // keyboard
 $('flip').onclick=()=>tap({type:'flip'});
 $('newletter').onclick=()=>tap({type:'letter'});
 $('skip').onclick=()=>tap({type:'skip'});
@@ -344,4 +461,6 @@ addEventListener('pagehide',()=>peer?.destroy());
 addEventListener('pageshow',e=>e.persisted&&location.reload());
 document.addEventListener('visibilitychange',()=>state&&stayAwake());
 const invited=new URLSearchParams(location.search).get('room');
-if(invited){$('code').value=invited.slice(0,4)}
+offerResume();
+// a scanned QR code or invite link goes straight in
+if(invited&&savedGame()?.code!==invited){$('code').value=invited.slice(0,4);$('error').textContent='Connecting…';joinGame($('code').value)}

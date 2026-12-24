@@ -41,7 +41,7 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .swatch{background:var(--c);min-width:130px;box-shadow:0 0 16px var(--c)}
 .swatch[aria-pressed=true]{outline:3px solid #fff;outline-offset:3px}
-#target button[aria-pressed=true]{background:var(--neon);box-shadow:var(--glow)}
+#hostonly button[aria-pressed=true]{background:var(--neon);box-shadow:var(--glow)}
 #code{width:9ch;text-transform:uppercase;letter-spacing:.2em}
 #name{width:min(100%,260px)}
 #room{font-size:3.2rem;letter-spacing:.18em;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 10px 0 22px;box-shadow:var(--glow),0 0 40px #8b5cf666}
@@ -83,6 +83,19 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
 .tv .card img{width:auto;height:46vh;max-width:60vw;max-height:none}
 .tv #msg{font-size:3.4vmin;min-height:1.5em}
 .tv #stage>.row:not(:last-child){display:none}
+#hostonly{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.9rem}
+#hostonly button{padding:8px 16px}
+#qr{width:150px;height:150px;background:#fff;border-radius:14px;overflow:hidden}
+#qr svg{display:block;width:100%;height:100%}
+#count{font-size:1.4rem}
+#final{display:flex;flex-direction:column;gap:8px;width:min(92vw,420px)}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;border-radius:2px;pointer-events:none}
+.tv #qr{width:30vmin;height:30vmin}
+.tv #count{font-size:5vmin}
+.tv #final{width:min(50vw,720px)}
+.tv #final .tile span{font-size:3.4vmin;color:#fff}
+.tv #final .tile b{font-size:5vmin}
+.tv #final i{width:6vmin;height:6vmin;font-size:3.4vmin}
 </style>
 </head>
 <body>
@@ -92,10 +105,11 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
     <li>Everyone joins on their own phone</li>
     <li>Flip a letter, then slam first</li>
     <li>Say a word that starts with it and fits the picture</li>
-    <li>The others vote. Rejected answers lose a point</li>
+    <li>The others vote on your word</li>
   </ol>
   <small>Anything on the card counts: objects, details, colors, traits or actions.</small>
   <div class="panel">
+    <button id="resume" hidden></button>
     <button id="host">Start a new game</button>
     <p>or join one</p>
     <form id="join" class="row"><input id="code" maxlength="4" placeholder="CODE" aria-label="Game code" autocomplete="off" required><button>Join</button></form>
@@ -105,10 +119,16 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
 </section>
 <section id="lobby" class="screen" hidden>
   <p>Game code</p><h2 id="room"></h2>
+  <div id="qr" role="img" aria-label="QR code to join this game"></div>
+  <small>Scan to join</small>
   <button id="share" class="plain">Copy invite link</button>
   <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
   <h3 id="pickhead">Pick your color</h3><div class="row" id="colors"></div>
-  <div id="hostonly"><p>First to</p><div class="row" id="target"></div></div>
+  <div id="hostonly">
+    <p>First to</p><div class="row" id="target"></div>
+    <p>Rejected answers lose a point</p><div class="row" id="penalty"></div>
+    <p>Time to slam</p><div class="row" id="limit"></div>
+  </div>
   <button id="start">Start game</button>
   <p id="wait"></p>
   <button class="menu plain">Main menu</button>
@@ -118,6 +138,8 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
     <div class="row" id="scores"></div>
     <small id="goal"></small>
     <div id="letter">?</div>
+    <b id="count" hidden></b>
+    <div id="final" hidden></div>
     <div id="cards"></div>
     <div id="banner" hidden></div>
     <div id="msg" aria-live="polite"></div>
@@ -142,6 +164,7 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
   </aside>
 </main>
 <script src="peerjs.min.js"></script>
+<script src="qrcode.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -7,8 +7,10 @@ A party word game for 2-6 players in the same house, each on their own phone, in
 3. Each player types a name and picks a color.
 4. Optional: on a TV or laptop, open the page, enter the code and choose **Show this game on a TV**. It shows the picture, letter, scores and who slammed.
 
-Flip a letter, slam, say a word starting with it that fits the picture. The others vote agree or disagree (a tie goes to the answerer). A rejected answer costs a point. First to the target wins.
+Flip a letter, slam, say a word starting with it that fits the picture. The others vote agree or disagree (a tie goes to the answerer). First to the target wins. The host can turn the point penalty off and set a time to slam.
+
+Scan the QR code to join. If the host's phone closes the game, open the page again and tap **Resume**.
 
 ## How it works
 
-A static site (GitHub Pages). Phones connect to each other with [PeerJS](https://peerjs.com) (bundled, MIT license), which uses its free public server to introduce them. The phone that started the game must stay open.
+A static site (GitHub Pages). Phones connect to each other with [PeerJS](https://peerjs.com) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (both bundled, MIT license), which uses its free public server to introduce them. The phone that started the game must stay open.
