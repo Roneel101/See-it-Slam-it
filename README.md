@@ -6,7 +6,7 @@ A party word game for 2-6 players in the same house, each on their own phone, in
 2. Everyone else opens the same page and enters the 4-letter code.
 3. Each player picks a color.
 
-Flip a letter, slam, say a word starting with it that fits one of the cartoon pictures, and tap it within 8 seconds. The others vote agree or disagree (a tie goes to the answerer). A rejected or late answer costs a point. First to the target wins.
+Flip a letter, slam, say a word starting with it that fits one of the pictures, and tap it within 8 seconds. The others vote agree or disagree (a tie goes to the answerer). A rejected or late answer costs a point. First to the target wins.
 
 ## How it works
 

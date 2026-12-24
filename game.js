@@ -2,6 +2,13 @@
 // sends it to everyone else. The other phones only send what was tapped.
 const COLORS={Red:'#d62828',Blue:'#1d6fd8',Green:'#2a9d4b',Purple:'#8338ec',Orange:'#e8590c',Pink:'#d6336c'};
 const LETTERS='ABCDEFGHIJKLMNOPRSTUVWY';
+// a card is the number of a picture in cards/
+const PICTURE_COUNT=72;
+function randomCard(taken=[]){
+  let c;
+  do c=1+Math.floor(Math.random()*PICTURE_COUNT);while(taken.includes(c));
+  return c;
+}
 const ANSWER_SECONDS=8,VOTE_SECONDS=15,PREFIX='letterswat-';
 const $=id=>document.getElementById(id);
 let peer,hostConn,state,me=null,isHost=false,code='';
@@ -203,7 +210,8 @@ function show(s){
   if(key!==shown){ // redraw only on change, so a tap is never lost to the countdown
     shown=key;
     $('cards').replaceChildren(...s.cards.map((c,i)=>{
-      const b=document.createElement('button');b.className='card';b.innerHTML=art(c);
+      const b=document.createElement('button');b.className='card';const img=document.createElement('img');
+      img.src=`cards/${c}.jpg`;img.alt='picture card';b.append(img);
       b.disabled=!(s.phase==='pick'&&mine);
       if(s.phase==='vote'&&i!==s.pick)b.style.opacity=.25;
       b.onclick=()=>tap({type:'pick',card:i});
