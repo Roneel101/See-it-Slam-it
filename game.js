@@ -214,7 +214,7 @@ function retry(){
   const wait=peer={destroy(){}}; // stands in until the next attempt
   setTimeout(()=>peer===wait&&joinGame(code,tv,true),2000);
 }
-function joinGame(c,asTv=false,again=false){
+function joinGame(c,asTv=false,again=false,tries=0){
   if(!again){reset();retryUntil=0;slammed=0}else{const old=peer;peer=null;old?.destroy();state=hostConn=null}
   code=c.toUpperCase();isHost=false;tv=asTv;
   const mine=peer=new Peer(window.PEER_OPTIONS);
@@ -222,7 +222,7 @@ function joinGame(c,asTv=false,again=false){
     if(peer!==mine)return; // we left on purpose
     if(retryUntil)retry();else fail(text);
   };
-  setTimeout(()=>{if(!state)lost("Couldn't reach that game. Check the code and try again.")},again?6000:12000);
+  setTimeout(()=>{if(!state)lost("Couldn't reach that game. Try again with this device on the same Wi-Fi as the host.")},again?8000:12000);
   mine.on('open',()=>{
     if(peer!==mine||hostConn)return;
     hostConn=mine.connect(PREFIX+code,{reliable:true});
@@ -239,7 +239,17 @@ function joinGame(c,asTv=false,again=false){
       retryUntil||=Date.now()+120000;retry();
     });
   });
-  mine.on('error',()=>{if(!state)lost("Couldn't find that game. Check the code.")});
+  mine.on('error',e=>{
+    if(peer!==mine||state)return;
+    // the host phone may only be busy for a moment, so ask a few more times
+    if(e.type==='peer-unavailable'&&!retryUntil&&tries<2){
+      $('error').textContent='Looking for the game…';
+      setTimeout(()=>peer===mine&&joinGame(code,tv,true,tries+1),2500);
+    }
+    else if(e.type==='peer-unavailable')lost(`Game ${code} isn't answering. Check the code, and keep the host phone awake with the game open.`);
+    else if(e.type==='browser-incompatible')lost("This browser can't join. Try a laptop or another browser.");
+    else lost(`Couldn't connect (${e.type}). Check the internet on this device.`);
+  });
 }
 function offerResume(){
   const s=savedGame();
@@ -464,7 +474,11 @@ $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 Sound off'
 addEventListener('pagehide',()=>peer?.destroy());
 // coming back with the browser's Back button would show a dead game
 addEventListener('pageshow',e=>e.persisted&&location.reload());
-document.addEventListener('visibilitychange',()=>state&&stayAwake());
+document.addEventListener('visibilitychange',()=>{
+  if(state)stayAwake();
+  // a phone that was locked or in another app may have dropped off the server
+  if(isHost&&document.visibilityState==='visible'&&peer?.disconnected&&!peer.destroyed)peer.reconnect();
+});
 const invited=new URLSearchParams(location.search).get('room');
 offerResume();
 // a scanned QR code or invite link goes straight in
