@@ -1,4 +1,4 @@
-// Original cartoon picture cards, drawn as SVG: every subject can wear every extra.
+// Original cartoon picture cards, drawn as SVG and mixed at random.
 const INK='#222';
 const P=(d,f,w=4)=>`<path d="${d}" fill="${f}" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
 const E=(x,y,rx,ry,f,w=4)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="${INK}" stroke-width="${w}"/>`;
@@ -22,9 +22,14 @@ const SUBJECTS={
   whale:{top:88,face:128,base:196,draw:()=>P('M160 140q35-5 22-40q-10 16-22 8q-5 20-18 14Z','#1e88e5')+E(97,145,70,51,'#42a5f5')+P('M40 172q55 35 112 0','#bbdefb')+P('M58 155q22 16 44 0','none')+P('M95 93V68M95 70q-22-20-28 2M95 70q22-20 28 2','none',5)},
   mushroom:{top:68,face:165,base:208,draw:()=>P('M70 130h60l8 68q-38 20-76 0Z','#fff3e0')+P('M32 138Q35 68 100 68t68 70q-68 20-136 0Z','#e53935')+C(68,108,11,'#fff',0)+C(115,90,9,'#fff',0)+C(140,120,10,'#fff',0)},
   robot:{top:80,face:122,base:208,draw:()=>P('M100 82V60','none',5)+C(100,57,8,'#e53935')+P('M78 185v23h-14M122 185v23h14','none',9)+P('M45 82h110v82H45Z','#b0bec5')+P('M65 164h70v26H65Z','#78909c')+P('M75 143h50v12H75Z','#fff',3)+DOT(85,177,5,'#fdd835')+DOT(115,177,5,'#e53935')},
-  apple:{top:85,face:135,base:208,draw:()=>P('M100 95q0-20 12-32','none',6)+E(130,70,20,10,'#43a047')+P('M100 96C50 65 25 130 52 180q22 40 48 22q26 18 48-22C175 130 150 65 100 96Z','#e53935')+E(63,125,6,12,'#ef9a9a',0)}
+  apple:{top:85,face:135,base:208,draw:()=>P('M100 95q0-20 12-32','none',6)+E(130,70,20,10,'#43a047')+P('M100 96C50 65 25 130 52 180q22 40 48 22q26 18 48-22C175 130 150 65 100 96Z','#e53935')+E(63,125,6,12,'#ef9a9a',0)},
+  goldfish:{top:85,face:128,base:196,draw:()=>P('M145 145l45-40v80Z','#ff7043')+P('M75 105q25-40 55-5','#ff7043')+E(96,145,62,50,'#ffa040')+P('M62 160q14 12 28 0','none')+C(36,95,6,'#e1f5fe',3)+C(30,72,9,'#e1f5fe',3)},
+  snowman:{top:62,face:100,base:208,draw:()=>C(100,170,38,'#fff')+C(100,103,42,'#fff')+P('M96 115l38 8-38 6Z','#fb8c00',3)+DOT(100,155,5)+DOT(100,175,5)+P('M64 160L32 135M136 160l32-25','none')},
+  ghost:{top:68,face:115,base:208,draw:()=>P('M48 208V125q0-57 52-57t52 57v83l-18-14-17 14-17-14-17 14-17-14Z','#f5f5f5')+E(100,150,10,14,'#333')},
+  dog:{top:78,face:122,base:208,draw:()=>E(100,182,40,26,'#bc8f6f')+C(100,130,52,'#d7b08c')+E(50,130,17,40,'#8d5a3b')+E(150,130,17,40,'#8d5a3b')+E(100,148,12,9,INK)+P('M92 165q8 22 16 0Z','#f06292',3)},
+  pineapple:{top:80,face:130,base:208,draw:()=>P('M75 90L55 45l30 22 15-45 15 45 30-22-20 45Z','#43a047')+E(100,148,48,60,'#ffca28')+P('M65 110l70 78M135 110l-70 78','none',2)},
+  rocket:{top:55,face:115,base:208,draw:()=>P('M80 185q20 45 40 0Z','#fb8c00')+P('M65 140L35 190h35ZM135 140l30 50h-35Z','#e53935')+P('M100 45C55 90 62 150 72 185h56c10-35 17-95-28-140Z','#eceff1')+C(100,155,13,'#4fc3f7')}
 };
-
 const eyes=y=>[82,118].map(x=>C(x,y,13,'#fff',3)+DOT(x+3,y+2,6)).join('');
 const at=(y,s)=>`<g transform="translate(0 ${y})">${s}</g>`;
 const EXTRAS={
@@ -37,15 +42,58 @@ const EXTRAS={
   'a skateboard':s=>at(s.base,P('M30 2q10 14 28 14h84q18 0 28-14','#e53935',6)+C(62,28,10,'#fdd835')+C(138,28,10,'#fdd835')),
   'a balloon':s=>P('M172 76q-18 40-30 84','none',3)+E(170,45,23,30,'#e53935')+E(162,34,5,9,'#ef9a9a',0),
   'an umbrella':s=>at(s.top-12,'<g transform="translate(-8)">'+P('M138 5l8 85q2 14-12 10','none',6)+P('M62 8q10-55 76-50q58 6 68 45q-18-12-36-2q-18-14-36-3q-18-12-36 0q-18-10-36 10Z','#26a69a')+'</g>'),
+  'a pirate hat':s=>at(s.top,P('M48 12q8-30 28-32q24-34 48 0q20 2 28 32q-52-14-104 0Z','#263238')+C(100,-16,9,'#fff',2)+P('M88-4l24 8M112-4l-24 8','none',3)),
+  'an eye patch':s=>at(s.face,P('M55-24L150 12','none',3)+C(118,0,15,'#212121')),
+  'a scarf':s=>at(s.base-35,P('M55-8q45 18 90 0v18q-45 18-90 0ZM120 12l18 32-18 4-12-32Z','#e53935')),
   'a bow tie':s=>at(s.base-25,P('M100 0L65-16v34ZM100 0l35-16v34Z','#d81b60')+C(100,0,9,'#ad1457'))
 };
 
-const BACKGROUNDS=['#fff3b0','#cdeffd','#ffd9c0','#d9f7be','#eadcff','#ffd6e7'];
-const PICTURES=Object.keys(SUBJECTS).flatMap(s=>Object.keys(EXTRAS).map(x=>`${s}|${x}`));
+// where each extra sits; a card never wears two from the same spot
+const SPOTS=[['a party hat','a top hat','a crown','a pirate hat'],['sunglasses','a mustache','an eye patch'],
+  ['a bow tie','a scarf','a bucket','a skateboard'],['a balloon','an umbrella']];
+
+// small things lying around the scene, each drawn around 0,0
+const PROPS={
+  star:P('M0-20l6 13 14 2-10 10 3 15-13-8-13 8 3-15-10-10 14-2Z','#ffca28',3),
+  ball:C(0,0,17,'#fff',3)+P('M0-8l8 6-3 9h-10l-3-9Z',INK,2),
+  cheese:P('M-22 14V-2l40-14 4 30Z','#ffd54f',3)+DOT(-6,5,4,'#f9a825')+DOT(10,2,3,'#f9a825'),
+  key:C(-12,0,10,'none',5)+P('M-2 0h24M14 0v10M22 0v8','none',5),
+  book:P('M-20-15h38v30h-38Z','#5c6bc0',3)+P('M-12-15v30M-4-6h15','none',3),
+  cup:P('M-14-14h26l-4 30h-18Z','#ef5350',3)+P('M11-8q14 4-2 14','none',3),
+  flower:[0,72,144,216,288].map(a=>`<g transform="rotate(${a})">${E(0,-12,7,10,'#f06292',2)}</g>`).join('')+C(0,0,7,'#ffeb3b',2),
+  cloud:P('M-24 10q-10-20 12-20q6-18 22-4q22-4 16 24Z','#fff',3),
+  moon:P('M6-20q-34 8-20 30q14 18 36 6q-30 2-16-36Z','#fff176',3),
+  fish:P('M-18 0q18-20 34 0q-16 20-34 0ZM16 0l12-11v22Z','#4dd0e1',3)+DOT(-7,-3,3),
+  gift:P('M-16-10h32v26h-32Z','#66bb6a',3)+P('M0-10v26M0-10q-18-18-14 0M0-10q18-18 14 0','none',3),
+  heart:P('M0 16C-34-6-14-28 0-9C14-28 34-6 0 16Z','#e53935',3)
+};
+const SKIES=['#fff3b0','#cdeffd','#ffd9c0','#d9f7be','#eadcff','#ffd6e7','#b2ebf2','#ffe0b2'];
+const PATTERNS=[
+  '', // plain
+  Array.from({length:30},(_,i)=>DOT(-10+(i%5)*55+(i/5&1)*20,20+Math.floor(i/5)*45,6,'#ffffff90')).join(''),
+  Array.from({length:8},(_,i)=>`<path d="M${-280+i*70} 260l260-260h30l-260 260Z" fill="#ffffff70"/>`).join(''),
+  '<path d="M-30 205q70-25 130 0t130-5v60h-260Z" fill="#8bc34a"/>',
+  '<path d="M-30 215q33-18 65 0t65 0t65 0t65 0v45h-260Z" fill="#4fc3f7"/>',
+  Array.from({length:12},(_,i)=>`<path d="M100 130L${100+300*Math.cos(i*Math.PI/6)} ${130+300*Math.sin(i*Math.PI/6)}L${100+300*Math.cos(i*Math.PI/6+.26)} ${130+300*Math.sin(i*Math.PI/6+.26)}Z" fill="#ffffff60"/>`).join('')
+];
+const SPOTS_FOR_PROPS=[[-5,35],[205,120],[-5,130],[205,230],[-5,230]];
+
+const any=a=>a[Math.random()*a.length|0];
+const some=(a,n)=>{const c=[...a];return Array.from({length:n},()=>c.splice(Math.random()*c.length|0,1)[0])};
+// A card is a short string, so every phone draws exactly the same picture.
+function randomCard(taken=[]){
+  const used=taken.map(c=>c.split('|')[0]);
+  const subject=any(Object.keys(SUBJECTS).filter(s=>!used.includes(s)));
+  const extras=some(SPOTS,any([1,2,2])).map(any);
+  const props=some(Object.keys(PROPS),any([1,2,3]));
+  const spots=some([0,1,2,3,4],props.length);
+  return [subject,extras.join(','),props.map((p,i)=>p+':'+spots[i]).join(','),Math.random()*SKIES.length|0,Math.random()*PATTERNS.length|0].join('|');
+}
 function art(id){
-  const [name,extra]=id.split('|'),s=SUBJECTS[name];
-  const bg=BACKGROUNDS[PICTURES.indexOf(id)*7%BACKGROUNDS.length];
-  return `<svg viewBox="0 0 200 260" role="img" aria-label="${name} with ${extra}"><rect width="200" height="260" fill="${bg}"/>`+
-    [30,75,120,165,210,255].map((y,i)=>[20,70,120,170].map(x=>DOT(x+(i%2)*15,y-12,5,'#ffffff80')).join('')).join('')+
-    at(8,s.draw()+eyes(s.face)+EXTRAS[extra](s))+'</svg>';
+  const [name,extras,props,sky,pattern]=id.split('|'),s=SUBJECTS[name];
+  const worn=extras.split(','),things=props.split(',').map(p=>p.split(':'));
+  return `<svg viewBox="-30 0 260 260" role="img" aria-label="${name} with ${worn.concat(things.map(t=>t[0])).join(', ')}">`+
+    `<rect x="-30" width="260" height="260" fill="${SKIES[sky]}"/>${PATTERNS[pattern]}`+
+    things.map(([p,i])=>`<g transform="translate(${SPOTS_FOR_PROPS[i]})">${PROPS[p]}</g>`).join('')+
+    `<g transform="translate(0 8)">${s.draw()+eyes(s.face)+worn.map(x=>EXTRAS[x](s)).join('')}</g></svg>`;
 }

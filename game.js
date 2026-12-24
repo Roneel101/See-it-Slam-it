@@ -1,0 +1,245 @@
+// The phone that starts the game is the referee: it holds the state and
+// sends it to everyone else. The other phones only send what was tapped.
+const COLORS={Red:'#d62828',Blue:'#1d6fd8',Green:'#2a9d4b',Purple:'#8338ec',Orange:'#e8590c',Pink:'#d6336c'};
+const LETTERS='ABCDEFGHIJKLMNOPRSTUVWY';
+const ANSWER_SECONDS=8,VOTE_SECONDS=15,PREFIX='letterswat-';
+const $=id=>document.getElementById(id);
+let peer,hostConn,state,me=null,isHost=false,code='';
+
+// lets a phone that dropped or refreshed reclaim its own color
+const pid=localStorage.pid??=Math.random().toString(36).slice(2);
+
+// ---------- referee (host phone only) ----------
+let game,clock;
+const guests=new Map(); // connection -> color (or null before picking)
+const online=()=>Object.keys(game.players).filter(c=>game.players[c].online);
+const others=()=>online().filter(c=>c!==game.buzzer);
+const newCards=()=>game.cards=[0,1,2].reduce(a=>[...a,randomCard(a)],[]);
+
+function newGame(target=10){
+  game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,pick:null,locked:[],votes:{},left:0,max:1,msg:'',sound:'',n:0};
+}
+function send(){
+  const s={...game,host:me};
+  guests.forEach((color,c)=>c.open&&c.send({state:s,you:color}));
+  show(s);
+}
+function sound(name){game.sound=name;game.n++}
+function stopClock(){clearInterval(clock);game.left=0}
+function startClock(seconds,done){
+  stopClock();game.left=game.max=seconds;
+  clock=setInterval(()=>{
+    if(--game.left<=0){stopClock();done()}
+    else if(game.left<=3)sound('tick');
+    send();
+  },1000);
+}
+function ready(msg){
+  stopClock();
+  Object.assign(game,{phase:'ready',letter:'?',buzzer:null,pick:null,locked:[],votes:{},msg});
+}
+function reject(why){
+  stopClock();sound('no');
+  const who=game.buzzer;
+  game.players[who].score--;game.locked.push(who);
+  Object.assign(game,{buzzer:null,pick:null,votes:{}});
+  if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, fresh pictures!`)}
+  else Object.assign(game,{phase:'open',msg:`${why} ${who} loses a point and is out for this letter. Slam it!`});
+}
+function accept(){
+  stopClock();
+  const who=game.buzzer,p=game.players[who];
+  p.score++;
+  if(p.score>=game.target){sound('win');game.phase='over';game.msg=`🏆 ${who} wins!`;return}
+  sound('yes');
+  game.cards[game.pick]=randomCard(game.cards);
+  ready(`${who} keeps the card!`);
+}
+function countVotes(){
+  const v=Object.values(game.votes),agree=v.filter(Boolean).length;
+  // a tie, or no votes at all, goes to the answerer
+  agree>=v.length-agree?accept():reject('Voted down!');
+}
+// every tap from every phone ends up here
+function act(color,a){
+  if(a.type==='color'){
+    const p=game.players[a.color];
+    if(!Object.hasOwn(COLORS,a.color)||(p?.online&&p.pid!==a.pid)||(color&&game.phase!=='lobby'))return color;
+    if(color)delete game.players[color];
+    game.players[a.color]={score:p?.score??0,online:true,pid:a.pid};
+    return a.color;
+  }
+  if(!color)return color;
+  const g=game;
+  if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=LETTERS[Math.random()*LETTERS.length|0];g.msg='Slam it!';sound('flip')}
+  else if(a.type==='slam'&&g.phase==='open'&&!g.locked.includes(color)){
+    Object.assign(g,{phase:'pick',buzzer:color,msg:`${color}: say your word, then tap its picture!`});sound('slam');
+    startClock(ANSWER_SECONDS,()=>reject("Time's up!"));
+  }
+  else if(a.type==='pick'&&g.phase==='pick'&&color===g.buzzer&&[0,1,2].includes(a.card)){
+    Object.assign(g,{phase:'vote',pick:a.card,votes:{},msg:`Does ${color}'s word fit? Vote!`});
+    if(others().length)startClock(VOTE_SECONDS,countVotes);else accept();
+  }
+  else if(a.type==='vote'&&g.phase==='vote'&&color!==g.buzzer){
+    g.votes[color]=!!a.agree;
+    if(others().every(c=>c in g.votes))countVotes();
+  }
+  else if(a.type==='skip'&&g.phase==='open'){newCards();ready('No winner. Fresh pictures!')}
+  return color;
+}
+function start(){
+  if(online().length<2)return;
+  Object.values(game.players).forEach(p=>p.score=0);
+  newCards();ready('Tap Flip when everyone is ready.');send();
+}
+function welcome(conn){
+  conn.on('open',()=>{guests.set(conn,null);send()});
+  conn.on('data',a=>{
+    if(!a||typeof a!=='object')return;
+    const color=act(guests.get(conn)??null,a);
+    // forget any older connection from before a refresh
+    if(color)guests.forEach((c,old)=>old!==conn&&c===color&&guests.set(old,null));
+    guests.set(conn,color);send();
+  });
+  conn.on('close',()=>{
+    const color=guests.get(conn);guests.delete(conn);
+    if(color){
+      if(game.phase==='lobby')delete game.players[color];else game.players[color].online=false;
+      if(game.phase==='vote'&&others().every(c=>c in game.votes))countVotes();
+    }
+    send();
+  });
+}
+
+// ---------- connecting ----------
+function fail(text){peer?.destroy();peer=null;screen('home');$('error').textContent=text}
+function hostGame(){
+  code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+  isHost=true;me=null;guests.clear();newGame();
+  peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
+  peer.on('open',send);
+  peer.on('connection',welcome);
+  peer.on('disconnected',()=>!peer.destroyed&&peer.reconnect());
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'){peer.destroy();hostGame()}
+    else if(!state)fail("Couldn't start a game. Check your internet and try again.");
+  });
+}
+function joinGame(c){
+  code=c.toUpperCase();isHost=false;me=null;
+  peer=new Peer(window.PEER_OPTIONS);
+  const giveUp=setTimeout(()=>fail("Couldn't reach that game. Check the code and try again."),12000);
+  peer.on('open',()=>{
+    hostConn=peer.connect(PREFIX+code,{reliable:true});
+    hostConn.on('data',d=>{
+      clearTimeout(giveUp);
+      const first=!state;me=d.you;show(d.state);
+      // after a refresh, take the same color again
+      const last=sessionStorage.getItem('color-'+code);
+      if(first&&!me&&last)tap({type:'color',color:last});
+    });
+    hostConn.on('close',()=>{state=null;fail('The game ended (the phone that started it left).')});
+  });
+  peer.on('error',()=>{clearTimeout(giveUp);fail("Couldn't find that game. Check the code.")});
+}
+function tap(a){
+  if(a.type==='color')a.pid=pid;
+  if(isHost){me=act(me,a);send()}
+  else hostConn?.send(a);
+}
+
+// ---------- screen ----------
+let audio,muted=false,heard=0;
+function beep(freq,dur=.12,type='square',delay=0){
+  if(muted||!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay;
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur);
+}
+// phones only allow sound after a tap
+addEventListener('pointerdown',()=>{audio??=new AudioContext();audio.resume()});
+const SOUND={
+  flip:()=>beep(600,.08,'triangle'),
+  slam:()=>beep(110,.25),
+  tick:()=>beep(900,.05,'sine'),
+  yes:()=>{beep(523,.12,'triangle');beep(784,.25,'triangle',.12)},
+  no:()=>beep(160,.35,'sawtooth'),
+  win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.15))
+};
+function screen(id){['home','lobby','game'].forEach(s=>$(s).hidden=s!==id)}
+let shown='';
+function show(s){
+  state=s;
+  if(me)sessionStorage.setItem('color-'+code,me);
+  if(s.n!==heard){heard=s.n;SOUND[s.sound]?.()}
+  const playing=Object.entries(s.players).filter(([,p])=>p.online);
+  // someone who joins late, or returns, picks a color first
+  if(s.phase==='lobby'||!me){
+    screen('lobby');
+    $('room').textContent=code;
+    $('colors').replaceChildren(...Object.entries(COLORS).map(([name,hex])=>{
+      const b=document.createElement('button');b.className='swatch';b.style.background=hex;
+      const taken=s.players[name]?.online;
+      b.textContent=name===me?`${name} (you)`:name;
+      b.disabled=taken&&name!==me;b.setAttribute('aria-pressed',name===me);
+      b.onclick=()=>tap({type:'color',color:name});
+      return b;
+    }));
+    $('hostonly').hidden=$('start').hidden=!isHost||s.phase!=='lobby';
+    [...$('target').children].forEach(b=>b.setAttribute('aria-pressed',+b.textContent===s.target));
+    $('start').disabled=!me||playing.length<2;
+    $('wait').textContent=!me?'Tap a color to join.':playing.length<2?'Waiting for at least one more player…':isHost?`${playing.length} players in.`:'Waiting for the game to start…';
+    return;
+  }
+  screen('game');
+  $('scores').replaceChildren(...Object.entries(s.players).map(([name,p])=>{
+    const t=document.createElement('span');t.style.background=COLORS[name];
+    t.textContent=`${name===me?'You':name}: ${p.score}${p.online?'':' (away)'}`;return t;
+  }));
+  $('letter').textContent=s.letter;
+  const mine=s.buzzer===me,voting=s.phase==='vote'&&!mine;
+  const key=[s.cards,s.phase,s.pick,mine].join();
+  if(key!==shown){ // redraw only on change, so a tap is never lost to the countdown
+    shown=key;
+    $('cards').replaceChildren(...s.cards.map((c,i)=>{
+      const b=document.createElement('button');b.className='card';b.innerHTML=art(c);
+      b.disabled=!(s.phase==='pick'&&mine);
+      if(s.phase==='vote'&&i!==s.pick)b.style.opacity=.25;
+      b.onclick=()=>tap({type:'pick',card:i});
+      return b;
+    }));
+  }
+  $('timer').max=s.max;$('timer').value=s.left;$('timer').style.visibility=s.left?'visible':'hidden';
+  $('msg').textContent=voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
+  $('flip').hidden=s.phase!=='ready';
+  $('yes').hidden=$('no').hidden=!voting||me in s.votes;
+  $('skip').hidden=s.phase!=='open';
+  $('again').hidden=s.phase!=='over'||!isHost;
+  $('slam').style.background=COLORS[me];
+  $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
+}
+
+[5,10,15].forEach(n=>{
+  const b=document.createElement('button');b.className='plain';b.textContent=n;
+  b.onclick=()=>{game.target=n;send()};$('target').append(b);
+});
+$('host').onclick=()=>{$('error').textContent='';state=null;hostGame()};
+$('join').onsubmit=e=>{e.preventDefault();$('error').textContent='Connecting…';state=null;joinGame($('code').value.trim())};
+$('start').onclick=start;
+$('again').onclick=()=>{game.phase='lobby';for(const c of Object.keys(game.players))if(!game.players[c].online)delete game.players[c];send()};
+$('share').onclick=async()=>{
+  const link=`${location.origin}${location.pathname}?room=${code}`;
+  try{await navigator.clipboard.writeText(link);$('share').textContent='Link copied!'}
+  catch{$('share').textContent=link}
+};
+$('slam').onpointerdown=()=>tap({type:'slam'});
+$('slam').onclick=e=>{if(!e.detail)tap({type:'slam'})}; // keyboard
+$('flip').onclick=()=>tap({type:'flip'});
+$('skip').onclick=()=>tap({type:'skip'});
+$('yes').onclick=()=>tap({type:'vote',agree:true});
+$('no').onclick=()=>tap({type:'vote',agree:false});
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 Sound off':'🔊 Sound on'};
+addEventListener('pagehide',()=>peer?.destroy());
+const invited=new URLSearchParams(location.search).get('room');
+if(invited){$('code').value=invited.slice(0,4)}

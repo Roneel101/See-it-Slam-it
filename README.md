@@ -1,9 +1,13 @@
 # See it, Slam it: Letter Swat
 
-A shared-screen party word game for 2-4 players, inspired by letter-and-picture slap card games.
+A party word game for 2-6 players in the same house, each on their own phone, inspired by letter-and-picture slap card games.
 
-Flip a letter, slam your button (or key A / L / Z / M), say a word starting with that letter that fits one of the pictures, and tap it within 8 seconds. The others accept or reject. A rejected or late answer costs a point (scores can go negative). First to the target wins.
+1. One person opens the game and taps **Start a new game**.
+2. Everyone else opens the same page and enters the 4-letter code.
+3. Each player picks a color.
 
-## Run
+Flip a letter, slam, say a word starting with it that fits one of the cartoon pictures, and tap it within 8 seconds. The others vote agree or disagree (a tie goes to the answerer). A rejected or late answer costs a point. First to the target wins.
 
-Open `index.html` in a browser. No build or server needed.
+## How it works
+
+A static site (GitHub Pages). Phones connect to each other with [PeerJS](https://peerjs.com) (bundled, MIT license), which uses its free public server to introduce them. The phone that started the game must stay open.
