@@ -74,6 +74,9 @@ function accept(){
   ready(`${who} keeps the card!`);
 }
 function countVotes(){
+  if(!others().length){
+    Object.assign(game,{phase:'open',buzzer:null,votes:{},msg:'Nobody left to vote. Slam again!'});return;
+  }
   const v=Object.values(game.votes),agree=v.filter(Boolean).length;
   // a tie goes to the answerer
   agree>=v.length-agree?accept():reject('Voted down!');
@@ -127,38 +130,52 @@ function welcome(conn){
 }
 
 // ---------- connecting ----------
-function fail(text){peer?.destroy();peer=null;screen('home');$('error').textContent=text}
+function fail(text){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';screen('home');$('error').textContent=text}
+// drop any earlier attempt, for example after a double tap on Join
+function reset(){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';heard=0}
 function hostGame(){
+  reset();
   code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
-  isHost=true;me=null;guests.clear();newGame();
-  peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
-  peer.on('open',send);
-  peer.on('connection',welcome);
-  const mine=peer;
-  peer.on('disconnected',()=>peer===mine&&!mine.destroyed&&mine.reconnect());
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'){peer.destroy();hostGame()}
-    else if(!state)fail("Couldn't start a game. Check your internet and try again.");
+  isHost=true;guests.clear();newGame();
+  const mine=peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
+  mine.on('open',()=>peer===mine&&send());
+  mine.on('connection',c=>peer===mine&&welcome(c));
+  mine.on('disconnected',()=>peer===mine&&!mine.destroyed&&mine.reconnect());
+  mine.on('error',e=>{
+    if(peer!==mine||state)return; // a running game carries on
+    if(e.type==='unavailable-id')hostGame();
+    else fail("Couldn't start a game. Check your internet and try again.");
   });
 }
 function joinGame(c){
-  code=c.toUpperCase();isHost=false;me=null;
-  peer=new Peer(window.PEER_OPTIONS);
-  const giveUp=setTimeout(()=>fail("Couldn't reach that game. Check the code and try again."),12000);
-  peer.on('open',()=>{
-    hostConn=peer.connect(PREFIX+code,{reliable:true});
+  reset();
+  code=c.toUpperCase();isHost=false;
+  const mine=peer=new Peer(window.PEER_OPTIONS);
+  setTimeout(()=>{if(peer===mine&&!state)fail("Couldn't reach that game. Check the code and try again.")},12000);
+  mine.on('open',()=>{
+    if(peer!==mine||hostConn)return;
+    hostConn=mine.connect(PREFIX+code,{reliable:true});
     hostConn.on('data',d=>{
-      clearTimeout(giveUp);
+      if(peer!==mine)return;
       const first=!state;me=d.you;show(d.state);
-      // after a refresh, take the same color again
+      // after a refresh or a drop, take the same color again
       const last=sessionStorage.getItem('color-'+code);
       if(first&&!me&&last)tap({type:'color',color:last});
     });
-    const mine=peer;
-    hostConn.on('close',()=>{if(peer!==mine)return; // we left on purpose
-      state=null;fail('The game ended (the phone that started it left).')});
+    hostConn.on('close',()=>{
+      if(peer!==mine)return; // we left on purpose
+      $('code').value=code;fail('Lost the connection. Tap Join to get back in.');
+    });
   });
-  peer.on('error',()=>{clearTimeout(giveUp);fail("Couldn't find that game. Check the code.")});
+  mine.on('error',()=>{if(peer===mine&&!state)fail("Couldn't find that game. Check the code.")});
+}
+// keep the screen awake during a game: a sleeping phone drops out and stalls the vote
+let wake,waking=false;
+async function stayAwake(){
+  if(waking||(wake&&!wake.released)||document.visibilityState!=='visible')return;
+  waking=true;
+  try{wake=await navigator.wakeLock?.request('screen')}catch{}
+  waking=false;
 }
 function leave(){
   if(isHost&&!confirm('Leave? This ends the game for everyone.'))return;
@@ -168,7 +185,8 @@ function leave(){
   if(isHost){stopHosting();isHost=false}
   old?.destroy();
   hostConn=state=me=null;shown='';heard=0;
-  $('error').textContent='';$('code').value='';$('share').textContent='Copy invite link';
+  wake?.release();
+  $('code').value='';$('share').textContent='Copy invite link';
   history.replaceState(null,'',location.pathname);
   screen('home');
 }
@@ -204,6 +222,7 @@ function pop(el){
 }
 function show(s){
   state=s;
+  stayAwake();
   if(me)sessionStorage.setItem('color-'+code,me);
   if(s.n!==heard){heard=s.n;SOUND[s.sound]?.()}
   const playing=Object.entries(s.players).filter(([,p])=>p.online);
@@ -275,5 +294,8 @@ $('yes').onclick=()=>tap({type:'vote',agree:true});
 $('no').onclick=()=>tap({type:'vote',agree:false});
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 Sound off':'🔊 Sound on'};
 addEventListener('pagehide',()=>peer?.destroy());
+// coming back with the browser's Back button would show a dead game
+addEventListener('pageshow',e=>e.persisted&&location.reload());
+document.addEventListener('visibilitychange',()=>state&&stayAwake());
 const invited=new URLSearchParams(location.search).get('room');
 if(invited){$('code').value=invited.slice(0,4)}
