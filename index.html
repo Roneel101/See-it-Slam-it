@@ -23,13 +23,14 @@ button:disabled{opacity:.35;cursor:default}
 #cards{display:flex;gap:3vw}
 .card{font-size:min(18vw,16vh);width:min(28vw,24vh);aspect-ratio:3/4;background:#fff;padding:0}
 .card:disabled{opacity:1}
+#timer{width:min(80vw,320px);height:12px;accent-color:#fca311;visibility:hidden}
 #msg{font-size:1.1rem;min-height:2.8em;text-align:center}
 </style>
 </head>
 <body>
 <section id="setup" class="screen">
   <h1>👀 Letter Swat ✋</h1>
-  <p>Flip a letter. Slam your button, say a word starting with it that fits a picture, then tap that picture. The others judge.</p>
+  <p>Flip a letter. Slam your button, say a word starting with it that fits a picture, then tap that picture within 8 seconds. The others judge.</p>
   <h3>Players</h3><div class="row" id="count"></div>
   <h3>First to</h3><div class="row" id="target"></div>
   <button id="start">Start game</button>
@@ -38,12 +39,14 @@ button:disabled{opacity:.35;cursor:default}
   <div id="table">
     <div id="letter">?</div>
     <div id="cards"></div>
+    <progress id="timer" max="8" value="8" aria-label="Time left to answer"></progress>
     <div id="msg" aria-live="polite"></div>
     <div class="row">
       <button id="flip">Flip letter (space)</button>
       <button id="yes" hidden>✅ Accept</button>
       <button id="no" hidden>❌ Reject</button>
       <button id="skip" hidden>Nobody's got it</button>
+      <button id="mute">🔊 Sound on</button>
       <button id="quit">Quit</button>
     </div>
   </div>
@@ -65,6 +68,35 @@ function choices(el,values,initial,set){
 }
 choices($('count'),[2,3,4],2,v=>players=v);
 choices($('target'),[5,10,15],10,v=>target=v);
+
+const SECONDS=8;
+let clock,audio,muted=false;
+function beep(freq,dur=.12,type='square',delay=0){
+  if(muted)return;
+  audio??=new AudioContext();audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay;
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur);
+}
+const SOUND={
+  flip:()=>beep(600,.08,'triangle'),
+  slam:()=>beep(110,.25),
+  tick:()=>beep(900,.05,'sine'),
+  yes:()=>{beep(523,.12,'triangle');beep(784,.25,'triangle',.12)},
+  no:()=>beep(160,.35,'sawtooth'),
+  win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.15))
+};
+function stopClock(){clearInterval(clock);$('timer').style.visibility='hidden'}
+function startClock(){
+  stopClock();
+  let left=SECONDS;$('timer').value=left;$('timer').style.visibility='visible';
+  clock=setInterval(()=>{
+    $('timer').value=--left;
+    if(left<=0)reject("Time's up! ");
+    else if(left<=3)SOUND.tick();
+  },1000);
+}
 
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function draw(){
@@ -100,7 +132,7 @@ function render(){
     const b=document.createElement('button');b.className='card';b.textContent=c;
     b.disabled=state!=='pick';
     if(state==='judge'&&i!==pick)b.style.opacity=.3;
-    b.onclick=()=>{pick=i;state='judge';say(`Does ${NAMES[buzzer]}'s word fit? Everyone else decides.`)};
+    b.onclick=()=>{stopClock();pick=i;state='judge';say(`Does ${NAMES[buzzer]}'s word fit? Everyone else decides.`)};
     return b;
   }));
   $('flip').hidden=state!=='ready';
@@ -111,32 +143,35 @@ function say(text){$('msg').textContent=text;render()}
 function ready(text){state='ready';buzzer=null;locked=new Set;$('letter').textContent='?';say(text)}
 function flip(){
   if(state!=='ready')return;
-  state='open';$('letter').textContent=LETTERS[Math.random()*LETTERS.length|0];say('Slam it!');
+  state='open';$('letter').textContent=LETTERS[Math.random()*LETTERS.length|0];SOUND.flip();say('Slam it!');
 }
 function slam(i){
   if(state!=='open'||locked.has(i)||i>=players)return;
-  state='pick';buzzer=i;say(`${NAMES[i]}: say your word, then tap its picture!`);
+  state='pick';buzzer=i;SOUND.slam();say(`${NAMES[i]}: say your word, then tap its picture!`);startClock();
 }
 $('flip').onclick=flip;
 $('yes').onclick=()=>{
-  scores[buzzer]++;
+  scores[buzzer]++;SOUND.yes();
   if(scores[buzzer]>=target)return finish();
   const name=NAMES[buzzer];cards[pick]=draw();ready(`${name} keeps the card!`);
 };
-$('no').onclick=()=>{
+function reject(why=''){
+  stopClock();SOUND.no();
   locked.add(buzzer);const name=NAMES[buzzer];buzzer=null;
   if(locked.size===players)return skip();
-  state='open';say(`${name} is out for this letter. Others, slam it!`);
-};
+  state='open';say(`${why}${name} is out for this letter. Others, slam it!`);
+}
+$('no').onclick=()=>reject();
 function skip(){cards=[];for(let i=0;i<3;i++)cards.push(draw());ready('No winner. Fresh pictures!')}
 $('skip').onclick=skip;
 function finish(){
   $('winner').textContent=`🏆 ${NAMES[buzzer]} wins!`;
   $('scores').textContent=scores.map((s,i)=>`${NAMES[i]} ${s}`).join(' · ');
-  state='over';show('end');
+  state='over';SOUND.win();show('end');
 }
 $('start').onclick=start;
-$('again').onclick=$('quit').onclick=()=>{state='over';show('setup')};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 Sound off':'🔊 Sound on'};
+$('again').onclick=$('quit').onclick=()=>{stopClock();state='over';show('setup')};
 addEventListener('keydown',e=>{
   if($('game').hidden||e.repeat)return;
   if(e.code==='Space'){e.preventDefault();flip()}
