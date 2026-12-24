@@ -412,11 +412,12 @@ function show(s){
   $('flip').hidden=s.phase!=='ready';
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
   $('skip').hidden=$('newletter').hidden=s.phase!=='open';
-  $('again').hidden=s.phase!=='over'||!isHost;
+  $('again').hidden=$('rematch').hidden=s.phase!=='over'||!isHost;
+  $('rematch').disabled=playing.length<2;
   $('slam').style.setProperty('--c',COLORS[me]);
   $('slam').hidden=s.phase==='over';
   $('slam').disabled=s.phase!=='open'||s.locked.includes(me)||slammed===s.round;
-  if(tv)['flip','yes','no','skip','newletter','again','slam'].forEach(id=>$(id).hidden=true);
+  if(tv)['flip','yes','no','skip','newletter','rematch','again','slam'].forEach(id=>$(id).hidden=true);
 }
 
 function choices(id,key,list){
@@ -437,6 +438,7 @@ $('watch').onclick=()=>{
   $('error').textContent='Connecting…';joinGame($('code').value.trim(),true);
 };
 $('start').onclick=start;
+$('rematch').onclick=start;
 $('name').value=localStorage.playerName||'';
 $('name').oninput=()=>{localStorage.playerName=$('name').value;tap({type:'name',name:$('name').value})};
 document.querySelectorAll('.menu').forEach(b=>b.onclick=leave);
