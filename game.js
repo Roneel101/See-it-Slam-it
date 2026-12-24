@@ -9,7 +9,7 @@ function randomCard(taken=[]){
   do c=1+Math.floor(Math.random()*PICTURE_COUNT);while(taken.includes(c));
   return c;
 }
-const ANSWER_SECONDS=8,VOTE_SECONDS=15,PREFIX='letterswat-';
+const PREFIX='letterswat-';
 const $=id=>document.getElementById(id);
 let peer,hostConn,state,me=null,isHost=false,code='';
 
@@ -17,7 +17,7 @@ let peer,hostConn,state,me=null,isHost=false,code='';
 const pid=localStorage.pid??=Math.random().toString(36).slice(2);
 
 // ---------- referee (host phone only) ----------
-let game,clock;
+let game;
 const guests=new Map(); // connection -> color (or null before picking)
 const online=()=>Object.keys(game.players).filter(c=>game.players[c].online);
 const others=()=>online().filter(c=>c!==game.buzzer);
@@ -34,7 +34,7 @@ function nextLetter(){
 }
 
 function newGame(target=10){
-  game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,pick:null,locked:[],votes:{},left:0,max:1,msg:'',sound:'',n:0};
+  game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,locked:[],votes:{},msg:'',sound:'',n:0};
 }
 function send(){
   const s={...game,host:me};
@@ -42,39 +42,28 @@ function send(){
   show(s);
 }
 function sound(name){game.sound=name;game.n++}
-function stopClock(){clearInterval(clock);game.left=0}
-function startClock(seconds,done){
-  stopClock();game.left=game.max=seconds;
-  clock=setInterval(()=>{
-    if(--game.left<=0){stopClock();done()}
-    else if(game.left<=3)sound('tick');
-    send();
-  },1000);
-}
 function ready(msg){
-  stopClock();
-  Object.assign(game,{phase:'ready',letter:'?',buzzer:null,pick:null,locked:[],votes:{},msg});
+  Object.assign(game,{phase:'ready',letter:'?',buzzer:null,locked:[],votes:{},msg});
 }
 function reject(why){
-  stopClock();sound('no');
+  sound('no');
   const who=game.buzzer;
   game.players[who].score--;game.locked.push(who);
-  Object.assign(game,{buzzer:null,pick:null,votes:{}});
+  Object.assign(game,{buzzer:null,votes:{}});
   if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, new picture!`)}
   else Object.assign(game,{phase:'open',msg:`${why} ${who} loses a point and is out for this letter. Slam it!`});
 }
 function accept(){
-  stopClock();
   const who=game.buzzer,p=game.players[who];
   p.score++;
   if(p.score>=game.target){sound('win');game.phase='over';game.msg=`🏆 ${who} wins!`;return}
   sound('yes');
-  game.cards[game.pick]=randomCard(game.cards);
+  newCards();
   ready(`${who} keeps the card!`);
 }
 function countVotes(){
   const v=Object.values(game.votes),agree=v.filter(Boolean).length;
-  // a tie, or no votes at all, goes to the answerer
+  // a tie goes to the answerer
   agree>=v.length-agree?accept():reject('Voted down!');
 }
 // every tap from every phone ends up here
@@ -90,17 +79,13 @@ function act(color,a){
   const g=game;
   if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=nextLetter();g.msg='Slam it!';sound('flip')}
   else if(a.type==='slam'&&g.phase==='open'&&!g.locked.includes(color)){
-    Object.assign(g,{phase:'pick',buzzer:color,msg:`${color}: say your word, then tap the picture!`});sound('slam');
-    startClock(ANSWER_SECONDS,()=>reject("Time's up!"));
-  }
-  else if(a.type==='pick'&&g.phase==='pick'&&color===g.buzzer&&a.card===0){
-    Object.assign(g,{phase:'vote',pick:a.card,votes:{},msg:`Does ${color}'s word fit? Vote!`});
-    if(others().length)startClock(VOTE_SECONDS,countVotes);else accept();
+    Object.assign(g,{phase:'vote',buzzer:color,votes:{},msg:`${color} slammed! Say your word, then everyone votes.`});sound('slam');
   }
   else if(a.type==='vote'&&g.phase==='vote'&&color!==g.buzzer){
     g.votes[color]=!!a.agree;
     if(others().every(c=>c in g.votes))countVotes();
   }
+  else if(a.type==='letter'&&g.phase==='open'){g.letter=nextLetter();g.locked=[];g.msg='New letter. Slam it!';sound('flip')}
   else if(a.type==='skip'&&g.phase==='open'){newCards();ready('No winner. New picture!')}
   return color;
 }
@@ -179,7 +164,6 @@ addEventListener('pointerdown',()=>{audio??=new AudioContext();audio.resume()});
 const SOUND={
   flip:()=>beep(600,.08,'triangle'),
   slam:()=>beep(110,.25),
-  tick:()=>beep(900,.05,'sine'),
   yes:()=>{beep(523,.12,'triangle');beep(784,.25,'triangle',.12)},
   no:()=>beep(160,.35,'sawtooth'),
   win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.15))
@@ -216,23 +200,19 @@ function show(s){
   }));
   $('letter').textContent=s.letter;
   const mine=s.buzzer===me,voting=s.phase==='vote'&&!mine;
-  const key=[s.cards,s.phase,s.pick,mine].join();
-  if(key!==shown){ // redraw only on change, so a tap is never lost to the countdown
+  const key=s.cards.join();
+  if(key!==shown){ // redraw only when the picture changes
     shown=key;
-    $('cards').replaceChildren(...s.cards.map((c,i)=>{
-      const b=document.createElement('button');b.className='card';const img=document.createElement('img');
-      img.src=`cards/${c}.jpg`;img.alt='picture card';b.append(img);
-      b.disabled=!(s.phase==='pick'&&mine);
-      if(s.phase==='vote'&&i!==s.pick)b.style.opacity=.25;
-      b.onclick=()=>tap({type:'pick',card:i});
-      return b;
+    $('cards').replaceChildren(...s.cards.map(c=>{
+      const d=document.createElement('div'),img=document.createElement('img');
+      d.className='card';img.src=`cards/${c}.jpg`;img.alt='picture card';d.append(img);
+      return d;
     }));
   }
-  $('timer').max=s.max;$('timer').value=s.left;$('timer').style.visibility=s.left?'visible':'hidden';
   $('msg').textContent=voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
   $('flip').hidden=s.phase!=='ready';
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
-  $('skip').hidden=s.phase!=='open';
+  $('skip').hidden=$('newletter').hidden=s.phase!=='open';
   $('again').hidden=s.phase!=='over'||!isHost;
   $('slam').style.background=COLORS[me];
   $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
@@ -254,6 +234,7 @@ $('share').onclick=async()=>{
 $('slam').onpointerdown=()=>tap({type:'slam'});
 $('slam').onclick=e=>{if(!e.detail)tap({type:'slam'})}; // keyboard
 $('flip').onclick=()=>tap({type:'flip'});
+$('newletter').onclick=()=>tap({type:'letter'});
 $('skip').onclick=()=>tap({type:'skip'});
 $('yes').onclick=()=>tap({type:'vote',agree:true});
 $('no').onclick=()=>tap({type:'vote',agree:false});
