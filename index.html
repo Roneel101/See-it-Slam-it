@@ -3,63 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#5b2a9d">
+<meta name="theme-color" content="#0f0826">
 <title>Letter Swat</title>
 <style>
+@font-face{font-family:Poppins;font-weight:500;font-display:swap;src:url(fonts/poppins-500.woff2)}
+@font-face{font-family:Poppins;font-weight:700;font-display:swap;src:url(fonts/poppins-700.woff2)}
+@font-face{font-family:Poppins;font-weight:800 900;font-display:swap;src:url(fonts/poppins-800.woff2)}
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--ink:#1b1340;--sun:#ffc93c;--paper:#fffaf0}
-body{font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;color:#fff;min-height:100dvh;touch-action:manipulation;text-align:center;
-  background:radial-gradient(#ffffff17 2px,transparent 2.5px) 0 0/26px 26px,linear-gradient(160deg,#5b2a9d,#2b1a6b 55%,#122a5c) fixed}
-button,input{font:inherit;font-weight:800;border:0;border-radius:999px;padding:12px 22px}
-button{cursor:pointer;background:var(--sun);color:var(--ink);box-shadow:0 4px 0 #0005;transition:transform .08s,box-shadow .08s}
-button:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #0005}
-button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
-button:disabled{opacity:.4;cursor:default}
-button.plain{background:#ffffff1f;color:#fff;box-shadow:inset 0 0 0 2px #ffffff55}
+:root{--ink:#1a0f3d;--paper:#f6f1ff;--muted:#b9a8e8;--panel:#1d1145;
+  --neon:linear-gradient(135deg,#ff4fd8,#8b5cf6 50%,#22d3ee);--glow:0 0 18px #c04cff80}
+body{font-family:Poppins,system-ui,sans-serif;font-weight:500;color:#fff;min-height:100dvh;touch-action:manipulation;text-align:center;
+  background:radial-gradient(60% 40% at 15% 0,#5b21b688,#0000),radial-gradient(60% 40% at 90% 100%,#a21c7a55,#0000),#0f0826;background-attachment:fixed}
+button,input{font:inherit;font-weight:700;border:0;border-radius:16px;padding:12px 20px;color:#fff}
+button{cursor:pointer;background:linear-gradient(135deg,#8b5cf6,#d946ef);box-shadow:0 0 16px #a855f766;transition:transform .08s}
+button:active:not(:disabled){transform:scale(.95)}
+button:focus-visible,input:focus-visible{outline:3px solid #22d3ee;outline-offset:3px}
+button:disabled{opacity:.4;cursor:default;box-shadow:none}
+button.plain{background:var(--panel);box-shadow:inset 0 0 0 1px #8b5cf666}
+input{background:var(--panel);box-shadow:inset 0 0 0 1px #8b5cf699;text-align:center}
+input::placeholder{color:var(--muted)}
 [hidden]{display:none!important}
-.screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px}
-.panel{width:min(100%,420px);display:flex;flex-direction:column;align-items:center;gap:12px;background:#ffffff14;border-radius:24px;padding:20px 16px;box-shadow:0 10px 30px #0004}
-h1{font-size:clamp(2.6rem,13vw,4.2rem);line-height:.95;color:var(--sun);text-shadow:0 5px 0 #e8476b,0 10px 24px #0008;transform:rotate(-3deg)}
-h3{font-size:1.1rem}
-ol{list-style:none;counter-reset:s;text-align:left;display:grid;gap:8px;max-width:360px;line-height:1.35}
+.screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
+#stage{display:contents}
+#board{display:none}
+.panel{width:min(100%,420px);display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--panel);border-radius:24px;padding:20px 16px;box-shadow:inset 0 0 0 1px #8b5cf655,var(--glow)}
+h1{font-size:clamp(2.6rem,12vw,4rem);line-height:1.05;text-shadow:0 0 8px #ff7ae0,0 0 28px #c026d3}
+h2,h3{font-size:1.1rem}
+small{color:var(--muted)}
+ol{list-style:none;counter-reset:s;text-align:left;display:grid;gap:8px;max-width:360px;line-height:1.35;font-size:.95rem}
 ol li{counter-increment:s;display:flex;gap:10px;align-items:center}
-ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:var(--ink);font-weight:900}
-small{opacity:.8}
+ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--neon);font-weight:800}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.swatch{color:#fff;min-width:120px;text-shadow:0 1px 3px #0008}
-.swatch[aria-pressed=true]{outline:4px solid #fff;outline-offset:2px}
-#target button[aria-pressed=true]{background:var(--sun);color:var(--ink);box-shadow:0 4px 0 #0005}
-#code{width:9ch;text-transform:uppercase;text-align:center;letter-spacing:.2em;background:var(--paper);color:var(--ink)}
-#room{font-size:3.4rem;letter-spacing:.18em;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 10px 0 22px;box-shadow:0 6px 0 #0004}
-.chip{border-radius:999px;padding:5px 14px;font-weight:800;box-shadow:0 3px 0 #0004;text-shadow:0 1px 3px #0008}
-#letter{font-size:min(8vh,72px);font-weight:900;line-height:1;background:var(--paper);color:var(--ink);border-radius:20px;min-width:1.5em;padding:.14em;box-shadow:0 6px 0 #e8476b,0 12px 24px #0006}
+.swatch{background:var(--c);min-width:130px;box-shadow:0 0 16px var(--c)}
+.swatch[aria-pressed=true]{outline:3px solid #fff;outline-offset:3px}
+#target button[aria-pressed=true]{background:var(--neon);box-shadow:var(--glow)}
+#code{width:9ch;text-transform:uppercase;letter-spacing:.2em}
+#name{width:min(100%,260px)}
+#room{font-size:3.2rem;letter-spacing:.18em;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 10px 0 22px;box-shadow:var(--glow),0 0 40px #8b5cf666}
+.tile{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid #8b5cf644;border-radius:16px;padding:6px 12px 6px 6px;text-align:left}
+.tile i{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--c);font-style:normal;font-weight:800;box-shadow:0 0 12px var(--c)}
+.tile span{font-size:.8rem;color:var(--muted)}
+.tile b{font-size:1.3rem;margin-left:auto}
+.tile.active{border-color:#fff;box-shadow:0 0 18px var(--c)}
+.tile.joined b{display:none}
+#letter{font-size:min(7vh,64px);font-weight:800;line-height:1;background:var(--paper);color:var(--ink);border-radius:18px;min-width:2.2em;padding:.14em;box-shadow:var(--glow),0 6px 18px #0008}
 #cards{display:flex;justify-content:center;width:100%}
-.card{width:min(94vw,500px);background:var(--paper);padding:10px;border-radius:24px;box-shadow:0 14px 34px #0007}
-.card img{display:block;width:100%;max-height:40vh;object-fit:contain;border-radius:16px}
-#msg{font-size:1.15rem;font-weight:700;min-height:2.8em;display:flex;align-items:center;justify-content:center}
-#slam{width:min(92vw,380px);height:13vh;min-height:80px;font-size:2.6rem;letter-spacing:.08em;color:#fff;border-radius:36px;touch-action:none;text-shadow:0 3px 0 #0006;
-  background-image:linear-gradient(#ffffff40,#0000 45%,#0003);box-shadow:0 9px 0 #0007,0 14px 24px #0005}
-#slam:active:not(:disabled){transform:translateY(7px);box-shadow:0 2px 0 #0007}
-#yes{background:#4ade80}
-#no{background:#ff7b8a}
-#mute,#game .menu{padding:6px 14px;font-size:.85rem}
-#banner{font-size:clamp(1.8rem,6vmin,4rem);font-weight:900;border-radius:999px;padding:.2em 1em;box-shadow:0 6px 0 #0005;text-shadow:0 3px 0 #0006}
-.tv .screen{gap:1.6vh;padding:8px}
-.tv .chip{font-size:3.2vmin;padding:.3em 1em}
-.tv #goal{font-size:2.4vmin}
+.card{width:min(94vw,500px);border:3px solid transparent;border-radius:26px;padding:9px;
+  background:linear-gradient(var(--panel),var(--panel)) padding-box,var(--neon) border-box;box-shadow:0 0 30px #a855f766}
+.card img{display:block;width:100%;max-height:38vh;object-fit:contain;border-radius:16px}
+#msg{font-size:1rem;min-height:2.8em;display:flex;align-items:center;justify-content:center}
+#flip{background:linear-gradient(135deg,#06d6ff,#2563eb);box-shadow:0 0 18px #0ea5e988}
+#yes{background:linear-gradient(135deg,#00f0a0,#059669);box-shadow:0 0 18px #10b98188}
+#no{background:linear-gradient(135deg,#ff4fd8,#e11d48);box-shadow:0 0 18px #ec489988}
+#slam{width:min(92vw,380px);height:12vh;min-height:76px;font-size:2.4rem;font-weight:800;letter-spacing:.1em;border-radius:28px;touch-action:none;text-shadow:0 2px 8px #0008;
+  background:linear-gradient(#ffffff33,#0000 55%,#0004),var(--c);box-shadow:0 0 28px var(--c),inset 0 0 0 2px #ffffff55}
+#banner{font-size:clamp(1.8rem,5vmin,3.6rem);font-weight:800;border-radius:22px;padding:.15em 1em;background:var(--c);box-shadow:0 0 40px var(--c)}
+#mute,#game .menu{padding:6px 14px;font-size:.8rem;border-radius:12px}
+.tv #game{flex-direction:row;align-items:stretch;gap:2vw;padding:2vh 2vw}
+.tv #stage{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8vh}
+.tv #stage>#scores,.tv #goal{display:none}
+.tv #board{display:flex;flex-direction:column;gap:1.4vh;width:clamp(240px,27vw,520px);background:var(--panel);border-radius:28px;padding:3vh 1.4vw;box-shadow:inset 0 0 0 1px #8b5cf666,var(--glow)}
+.tv #board h2{font-size:4.4vmin;text-shadow:0 0 14px #c026d3}
+.tv #boardgoal{font-size:2.4vmin}
+#ranking{display:flex;flex-direction:column;gap:1.4vh}
+.tv #ranking .tile{padding:1vh 1vw 1vh .6vw;gap:.8vw}
+.tv #ranking i{width:6.5vmin;height:6.5vmin;font-size:3vmin}
+.tv #ranking span{font-size:2.8vmin;color:#fff}
+.tv #ranking b{font-size:5vmin}
+.tv .joined{font-size:3vmin}
 .tv #room{font-size:16vmin}
 .tv #wait,.tv #lobby>p{font-size:4vmin}
 .tv #letter{font-size:10vh}
 .tv .card{width:auto}
-.tv .card img{width:auto;height:42vh;max-width:90vw;max-height:none}
-.tv #msg{font-size:3.6vmin;min-height:1.5em}
-.tv #game>.row:last-child button{font-size:.75rem;padding:4px 10px}
-.tv #game>.row:not(#scores):not(:last-child){display:none}
+.tv .card img{width:auto;height:46vh;max-width:60vw;max-height:none}
+.tv #msg{font-size:3.4vmin;min-height:1.5em}
+.tv #stage>.row:not(:last-child){display:none}
 </style>
 </head>
 <body>
 <section id="home" class="screen">
-  <h1>Letter<br>Swat!</h1>
+  <h1>Letter<br>Swat</h1>
   <ol>
     <li>Everyone joins on their own phone</li>
     <li>Flip a letter, then slam first</li>
@@ -78,6 +101,7 @@ small{opacity:.8}
 <section id="lobby" class="screen" hidden>
   <p>Game code</p><h2 id="room"></h2>
   <button id="share" class="plain">Copy invite link</button>
+  <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
   <h3 id="pickhead">Pick your color</h3><div class="row" id="colors"></div>
   <div id="hostonly"><p>First to</p><div class="row" id="target"></div></div>
   <button id="start">Start game</button>
@@ -85,25 +109,32 @@ small{opacity:.8}
   <button class="menu plain">Main menu</button>
 </section>
 <main id="game" class="screen" hidden>
-  <div class="row" id="scores"></div>
-  <small id="goal"></small>
-  <div id="letter">?</div>
-  <div id="cards"></div>
-  <div id="banner" hidden></div>
-  <div id="msg" aria-live="polite"></div>
-  <div class="row">
-    <button id="flip">Flip letter</button>
-    <button id="yes">✅ Agree</button>
-    <button id="no">❌ Disagree</button>
-    <button id="newletter" class="plain">New letter</button>
-    <button id="skip" class="plain">New picture</button>
-    <button id="again">Play again</button>
+  <div id="stage">
+    <div class="row" id="scores"></div>
+    <small id="goal"></small>
+    <div id="letter">?</div>
+    <div id="cards"></div>
+    <div id="banner" hidden></div>
+    <div id="msg" aria-live="polite"></div>
+    <div class="row">
+      <button id="flip">Flip letter</button>
+      <button id="yes">✓ Agree</button>
+      <button id="no">✕ Disagree</button>
+      <button id="newletter" class="plain">↻ New letter</button>
+      <button id="skip" class="plain">⏭ New picture</button>
+      <button id="again">Play again</button>
+    </div>
+    <button id="slam">SLAM!</button>
+    <div class="row">
+      <button id="mute" class="plain">🔊 Sound on</button>
+      <button class="menu plain">🏠 Main menu</button>
+    </div>
   </div>
-  <button id="slam">SLAM!</button>
-  <div class="row">
-    <button id="mute" class="plain">🔊 Sound on</button>
-    <button class="menu plain">🏠 Main menu</button>
-  </div>
+  <aside id="board">
+    <h2>Scoreboard</h2>
+    <small id="boardgoal"></small>
+    <div id="ranking"></div>
+  </aside>
 </main>
 <script src="peerjs.min.js"></script>
 <script src="game.js"></script>

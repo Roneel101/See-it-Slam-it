@@ -29,6 +29,8 @@ const pid=localStorage.pid??=Math.random().toString(36).slice(2);
 // ---------- referee (host phone only) ----------
 let game;
 const guests=new Map(); // connection -> color (or null before picking)
+const label=c=>game.players[c]?.name||c;
+const clean=n=>String(n??'').replace(/\s+/g,' ').trim().slice(0,12);
 const online=()=>Object.keys(game.players).filter(c=>game.players[c].online);
 const others=()=>online().filter(c=>c!==game.buzzer);
 const newCards=()=>game.cards=[randomCard(game.cards)];
@@ -59,14 +61,14 @@ function ready(msg){
 }
 function reject(why){
   sound('no');
-  const who=game.buzzer;
-  game.players[who].score--;game.locked.push(who);
+  const color=game.buzzer,who=label(color);
+  game.players[color].score--;game.locked.push(color);
   Object.assign(game,{buzzer:null,votes:{}});
   if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, new picture!`)}
   else Object.assign(game,{phase:'open',msg:`${why} ${who} loses a point and is out for this letter. Slam it!`});
 }
 function accept(){
-  const who=game.buzzer,p=game.players[who];
+  const who=label(game.buzzer),p=game.players[game.buzzer];
   p.score++;
   if(p.score>=game.target){sound('win');game.phase='over';game.msg=`🏆 ${who} wins!`;return}
   sound('yes');
@@ -87,14 +89,16 @@ function act(color,a){
     const p=game.players[a.color];
     if(!Object.hasOwn(COLORS,a.color)||(p?.online&&p.pid!==a.pid)||(color&&game.phase!=='lobby'))return color;
     if(color)delete game.players[color];
-    game.players[a.color]={score:p?.score??0,online:true,pid:a.pid};
+    const name=clean(a.name)||(p?.pid===a.pid?p.name:'')||clean(game.players[color]?.name);
+    game.players[a.color]={score:p?.score??0,online:true,pid:a.pid,name};
     return a.color;
   }
   if(!color)return color;
+  if(a.type==='name'){game.players[color].name=clean(a.name);return color}
   const g=game;
   if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=nextLetter();g.msg='Slam it!';sound('flip')}
   else if(a.type==='slam'&&g.phase==='open'&&!g.locked.includes(color)){
-    Object.assign(g,{phase:'vote',buzzer:color,votes:{},msg:`${color} slammed! Say your word, then everyone votes.`});sound('slam');
+    Object.assign(g,{phase:'vote',buzzer:color,votes:{},msg:`${label(color)} slammed! Say your word, then everyone votes.`});sound('slam');
   }
   else if(a.type==='vote'&&g.phase==='vote'&&color!==g.buzzer){
     g.votes[color]=!!a.agree;
@@ -191,7 +195,7 @@ function leave(){
   screen('home');
 }
 function tap(a){
-  if(a.type==='color')a.pid=pid;
+  if(a.type==='color'){a.pid=pid;a.name=$('name').value}
   if(isHost){me=act(me,a);send()}
   else hostConn?.send(a);
 }
@@ -218,8 +222,13 @@ function screen(id){
   ['home','lobby','game'].forEach(s=>$(s).hidden=s!==id);
   document.body.classList.toggle('tv',tv&&id!=='home');
 }
-function chip(name,text){
-  const t=document.createElement('span');t.className='chip';t.style.background=COLORS[name];t.textContent=text;return t;
+function tile(color,p,extra=''){
+  const el=document.createElement('div'),dot=document.createElement('i'),who=document.createElement('span'),score=document.createElement('b');
+  el.className='tile '+extra;el.style.setProperty('--c',COLORS[color]);
+  dot.textContent=(p.name||color)[0].toUpperCase();
+  who.textContent=(p.name||color)+(color===me?' (you)':'')+(p.online?'':' · away');
+  score.textContent=p.score;
+  el.append(dot,who,score);return el;
 }
 let shown='';
 function pop(el){
@@ -233,20 +242,23 @@ function show(s){
   if(s.n!==heard){heard=s.n;SOUND[s.sound]?.()}
   const playing=Object.entries(s.players).filter(([,p])=>p.online);
   // someone who joins late, or returns, picks a color first
+  // do not overwrite a name while it is being typed
+  if(me&&document.activeElement!==$('name')&&!$('name').value)$('name').value=s.players[me].name;
   if(s.phase==='lobby'||(!me&&!tv)){
     screen('lobby');
     $('room').textContent=code;
-    $('share').hidden=$('pickhead').hidden=tv;
+    $('share').hidden=$('pickhead').hidden=$('name').hidden=tv;
     if(tv){
-      $('colors').replaceChildren(...playing.map(([name])=>chip(name,name)));
+      $('colors').replaceChildren(...playing.map(([color,p])=>tile(color,p,'joined')));
       $('hostonly').hidden=$('start').hidden=true;
       $('wait').textContent=playing.length?`Waiting for the game to start…`:'Join on your phone with this code.';
       return;
     }
     $('colors').replaceChildren(...Object.entries(COLORS).map(([name,hex])=>{
-      const b=document.createElement('button');b.className='swatch';b.style.background=hex;
+      const b=document.createElement('button');b.className='swatch';b.style.setProperty('--c',hex);
       const taken=s.players[name]?.online;
-      b.textContent=name===me?`${name} (you)`:name;
+      const who=taken&&s.players[name].name||name;
+      b.textContent=name===me?`✓ ${who}`:who;
       b.disabled=taken&&name!==me;b.setAttribute('aria-pressed',name===me);
       b.onclick=()=>tap({type:'color',color:name});
       return b;
@@ -258,14 +270,15 @@ function show(s){
     return;
   }
   screen('game');
-  $('scores').replaceChildren(...Object.entries(s.players).map(([name,p])=>{
-    return chip(name,`${name===me?'You':name}: ${p.score}${p.online?'':' (away)'}`);
-  }));
+  $('scores').replaceChildren(...Object.entries(s.players).map(([color,p])=>tile(color,p,color===s.buzzer?'active':'')));
+  $('ranking').replaceChildren(...Object.entries(s.players).sort((a,b)=>b[1].score-a[1].score)
+    .map(([color,p])=>tile(color,p,color===s.buzzer?'active':'')));
+  $('boardgoal').textContent=`First to ${s.target}`;
   // the big screen announces who slammed
   const banner=$('banner');
   banner.hidden=!(tv&&s.buzzer);
   if(!banner.hidden&&banner.dataset.who!==s.buzzer){
-    banner.textContent=`✋ ${s.buzzer} slammed it!`;banner.style.background=COLORS[s.buzzer];pop(banner);
+    banner.textContent=`✋ ${s.players[s.buzzer].name||s.buzzer} slammed it!`;banner.style.setProperty('--c',COLORS[s.buzzer]);pop(banner);
   }
   banner.dataset.who=s.buzzer||'';
   if($('letter').textContent!==s.letter){$('letter').textContent=s.letter;pop($('letter'))}
@@ -287,7 +300,7 @@ function show(s){
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
   $('skip').hidden=$('newletter').hidden=s.phase!=='open';
   $('again').hidden=s.phase!=='over'||!isHost;
-  $('slam').style.backgroundColor=COLORS[me];
+  $('slam').style.setProperty('--c',COLORS[me]);
   $('slam').hidden=s.phase==='over';
   $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
   if(tv)['flip','yes','no','skip','newletter','again','slam'].forEach(id=>$(id).hidden=true);
@@ -304,6 +317,8 @@ $('watch').onclick=()=>{
   $('error').textContent='Connecting…';joinGame($('code').value.trim(),true);
 };
 $('start').onclick=start;
+$('name').value=localStorage.playerName||'';
+$('name').oninput=()=>{localStorage.playerName=$('name').value;tap({type:'name',name:$('name').value})};
 document.querySelectorAll('.menu').forEach(b=>b.onclick=leave);
 $('again').onclick=()=>{game.phase='lobby';for(const c of Object.keys(game.players))if(!game.players[c].online)delete game.players[c];send()};
 $('share').onclick=async()=>{
