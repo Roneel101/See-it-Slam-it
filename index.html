@@ -96,6 +96,9 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
 .tv #final .tile span{font-size:3.4vmin;color:#fff}
 .tv #final .tile b{font-size:5vmin}
 .tv #final i{width:6vmin;height:6vmin;font-size:3.4vmin}
+#url{color:#67e8f9;font-weight:700;overflow-wrap:anywhere;max-width:100%}
+.tv #url{font-size:3.6vmin}
+.tv #qr{width:27vmin;height:27vmin}
 </style>
 </head>
 <body>
@@ -120,7 +123,8 @@ ol li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:
 <section id="lobby" class="screen" hidden>
   <p>Game code</p><h2 id="room"></h2>
   <div id="qr" role="img" aria-label="QR code to join this game"></div>
-  <small>Scan to join</small>
+  <small>Scan to join, or type this web address:</small>
+  <a id="url"></a>
   <button id="share" class="plain">Copy invite link</button>
   <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
   <h3 id="pickhead">Pick your color</h3><div class="row" id="colors"></div>

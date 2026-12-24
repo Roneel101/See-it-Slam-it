@@ -322,6 +322,7 @@ function drawQR(){
   const link=`${location.origin}${location.pathname}?room=${code}`;
   if(drawn===link)return;
   drawn=link;
+  $('url').href=link;$('url').textContent=link.replace(/^https?:\/\//,'');
   const q=qrcode(0,'M');q.addData(link);q.make();
   $('qr').innerHTML=q.createSvgTag({cellSize:4,margin:8,scalable:true});
 }
