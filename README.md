@@ -4,7 +4,7 @@ A party word game for 2-6 players in the same house, each on their own phone, in
 
 1. One person opens the game and taps **Start a new game**.
 2. Everyone else opens the same page and enters the 4-letter code.
-3. Each player picks a color.
+3. Each player types a name and picks a color.
 4. Optional: on a TV or laptop, open the page, enter the code and choose **Show this game on a TV**. It shows the picture, letter, scores and who slammed.
 
 Flip a letter, slam, say a word starting with it that fits the picture. The others vote agree or disagree (a tie goes to the answerer). A rejected answer costs a point. First to the target wins.

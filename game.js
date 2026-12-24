@@ -30,7 +30,7 @@ const pid=localStorage.pid??=Math.random().toString(36).slice(2);
 let game;
 const guests=new Map(); // connection -> color (or null before picking)
 const label=c=>game.players[c]?.name||c;
-const clean=n=>String(n??'').replace(/\s+/g,' ').trim().slice(0,12);
+const clean=n=>[...String(n??'').replace(/\s+/g,' ').trim()].slice(0,12).join('').trim();
 const online=()=>Object.keys(game.players).filter(c=>game.players[c].online);
 const others=()=>online().filter(c=>c!==game.buzzer);
 const newCards=()=>game.cards=[randomCard(game.cards)];
@@ -89,7 +89,7 @@ function act(color,a){
     const p=game.players[a.color];
     if(!Object.hasOwn(COLORS,a.color)||(p?.online&&p.pid!==a.pid)||(color&&game.phase!=='lobby'))return color;
     if(color)delete game.players[color];
-    const name=clean(a.name)||(p?.pid===a.pid?p.name:'')||clean(game.players[color]?.name);
+    const name=clean(a.name)||(p?.pid===a.pid?p.name:'');
     game.players[a.color]={score:p?.score??0,online:true,pid:a.pid,name};
     return a.color;
   }
@@ -225,8 +225,9 @@ function screen(id){
 function tile(color,p,extra=''){
   const el=document.createElement('div'),dot=document.createElement('i'),who=document.createElement('span'),score=document.createElement('b');
   el.className='tile '+extra;el.style.setProperty('--c',COLORS[color]);
-  dot.textContent=(p.name||color)[0].toUpperCase();
+  dot.textContent=[...(p.name||color)][0].toUpperCase();
   who.textContent=(p.name||color)+(color===me?' (you)':'')+(p.online?'':' · away');
+  if(!p.online)el.style.opacity=.5;
   score.textContent=p.score;
   el.append(dot,who,score);return el;
 }
@@ -254,15 +255,17 @@ function show(s){
       $('wait').textContent=playing.length?`Waiting for the game to start…`:'Join on your phone with this code.';
       return;
     }
-    $('colors').replaceChildren(...Object.entries(COLORS).map(([name,hex])=>{
-      const b=document.createElement('button');b.className='swatch';b.style.setProperty('--c',hex);
-      const taken=s.players[name]?.online;
-      const who=taken&&s.players[name].name||name;
-      b.textContent=name===me?`✓ ${who}`:who;
-      b.disabled=taken&&name!==me;b.setAttribute('aria-pressed',name===me);
+    if($('colors').firstElementChild?.tagName!=='BUTTON')$('colors').replaceChildren(...Object.entries(COLORS).map(([name,hex])=>{
+      const b=document.createElement('button');b.className='swatch';b.dataset.color=name;
+      b.style.background=hex;b.style.setProperty('--c',hex);
       b.onclick=()=>tap({type:'color',color:name});
       return b;
     }));
+    [...$('colors').children].forEach(b=>{
+      const name=b.dataset.color,taken=s.players[name]?.online,who=taken&&s.players[name].name||name;
+      b.textContent=name===me?`✓ ${who}`:who;
+      b.disabled=taken&&name!==me;b.setAttribute('aria-pressed',name===me);
+    });
     $('hostonly').hidden=$('start').hidden=!isHost||s.phase!=='lobby';
     [...$('target').children].forEach(b=>b.setAttribute('aria-pressed',+b.textContent===s.target));
     $('start').disabled=!me||playing.length<2;
@@ -277,10 +280,12 @@ function show(s){
   // the big screen announces who slammed
   const banner=$('banner');
   banner.hidden=!(tv&&s.buzzer);
-  if(!banner.hidden&&banner.dataset.who!==s.buzzer){
-    banner.textContent=`✋ ${s.players[s.buzzer].name||s.buzzer} slammed it!`;banner.style.setProperty('--c',COLORS[s.buzzer]);pop(banner);
+  const news=`${s.phase==='over'} ${s.buzzer}`;
+  if(!banner.hidden&&banner.dataset.news!==news){
+    const who=s.players[s.buzzer].name||s.buzzer;
+    banner.textContent=s.phase==='over'?`🏆 ${who} wins!`:`✋ ${who} slammed it!`;banner.style.setProperty('--c',COLORS[s.buzzer]);pop(banner);
   }
-  banner.dataset.who=s.buzzer||'';
+  banner.dataset.news=banner.hidden?'':news;
   if($('letter').textContent!==s.letter){$('letter').textContent=s.letter;pop($('letter'))}
   $('goal').textContent=`First to ${s.target}`;
   const mine=s.buzzer===me,voting=s.phase==='vote'&&!mine;
@@ -294,7 +299,7 @@ function show(s){
     }));
   }
   const voters=playing.filter(([name])=>name!==s.buzzer).length;
-  $('msg').textContent=tv&&s.phase==='vote'?`Say your word! ${Object.keys(s.votes).length} of ${voters} voted`
+  $('msg').textContent=tv&&s.phase==='over'?'':tv&&s.phase==='vote'?`Say your word! ${Object.keys(s.votes).length} of ${voters} voted`
     :voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
   $('flip').hidden=s.phase!=='ready';
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
