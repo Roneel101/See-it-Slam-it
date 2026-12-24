@@ -4,9 +4,19 @@ const COLORS={Red:'#d62828',Blue:'#1d6fd8',Green:'#2a9d4b',Purple:'#8338ec',Oran
 const LETTERS='ABCDEFGHIJKLMNOPRSTUVWY';
 // a card is the number of a picture in cards/
 const PICTURE_COUNT=72;
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  return a;
+}
+// every picture comes up once before any repeats, even across games and refreshes
+let deck=JSON.parse(localStorage.deck||'[]');
 function randomCard(taken=[]){
-  let c;
-  do c=1+Math.floor(Math.random()*PICTURE_COUNT);while(taken.includes(c));
+  if(!deck.length){
+    deck=shuffle(Array.from({length:PICTURE_COUNT},(_,i)=>i+1));
+    if(taken.includes(deck.at(-1)))deck.unshift(deck.pop());
+  }
+  const c=deck.pop();
+  localStorage.deck=JSON.stringify(deck);
   return c;
 }
 const PREFIX='letterswat-';
@@ -27,7 +37,7 @@ let letters=[];
 function nextLetter(){
   if(!letters.length){
     letters=[...LETTERS];
-    for(let i=letters.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[letters[i],letters[j]]=[letters[j],letters[i]]}
+    shuffle(letters);
     if(letters.at(-1)===game.letterWas)letters.unshift(letters.pop());
   }
   return game.letterWas=letters.pop();
@@ -170,6 +180,10 @@ const SOUND={
 };
 function screen(id){['home','lobby','game'].forEach(s=>$(s).hidden=s!==id)}
 let shown='';
+function pop(el){
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    el.animate([{transform:'scale(.6) rotate(-6deg)',opacity:0},{transform:'scale(1.06) rotate(1deg)',opacity:1},{transform:'none'}],{duration:350,easing:'ease-out'});
+}
 function show(s){
   state=s;
   if(me)sessionStorage.setItem('color-'+code,me);
@@ -198,7 +212,8 @@ function show(s){
     const t=document.createElement('span');t.style.background=COLORS[name];
     t.textContent=`${name===me?'You':name}: ${p.score}${p.online?'':' (away)'}`;return t;
   }));
-  $('letter').textContent=s.letter;
+  if($('letter').textContent!==s.letter){$('letter').textContent=s.letter;pop($('letter'))}
+  $('goal').textContent=`First to ${s.target}`;
   const mine=s.buzzer===me,voting=s.phase==='vote'&&!mine;
   const key=s.cards.join();
   if(key!==shown){ // redraw only when the picture changes
@@ -206,7 +221,7 @@ function show(s){
     $('cards').replaceChildren(...s.cards.map(c=>{
       const d=document.createElement('div'),img=document.createElement('img');
       d.className='card';img.src=`cards/${c}.jpg`;img.alt='picture card';d.append(img);
-      return d;
+      pop(d);return d;
     }));
   }
   $('msg').textContent=voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
@@ -214,7 +229,8 @@ function show(s){
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
   $('skip').hidden=$('newletter').hidden=s.phase!=='open';
   $('again').hidden=s.phase!=='over'||!isHost;
-  $('slam').style.background=COLORS[me];
+  $('slam').style.backgroundColor=COLORS[me];
+  $('slam').hidden=s.phase==='over';
   $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
 }
 
