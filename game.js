@@ -222,7 +222,7 @@ function joinGame(c,asTv=false,again=false,tries=0){
     if(peer!==mine)return; // we left on purpose
     if(retryUntil)retry();else fail(text);
   };
-  setTimeout(()=>{if(!state)lost("Couldn't reach that game. Try again with this device on the same Wi-Fi as the host.")},again?8000:12000);
+  setTimeout(()=>{if(!state)lost(`Game ${code} isn't answering. Check the code, keep the host phone awake with the game open, and use the same Wi-Fi.`)},again?8000:12000);
   mine.on('open',()=>{
     if(peer!==mine||hostConn)return;
     hostConn=mine.connect(PREFIX+code,{reliable:true});
@@ -246,7 +246,7 @@ function joinGame(c,asTv=false,again=false,tries=0){
       $('error').textContent='Looking for the game…';
       setTimeout(()=>peer===mine&&joinGame(code,tv,true,tries+1),2500);
     }
-    else if(e.type==='peer-unavailable')lost(`Game ${code} isn't answering. Check the code, and keep the host phone awake with the game open.`);
+    else if(e.type==='peer-unavailable')lost(`Game ${code} isn't answering. Check the code, keep the host phone awake with the game open, and use the same Wi-Fi.`);
     else if(e.type==='browser-incompatible')lost("This browser can't join. Try a laptop or another browser.");
     else lost(`Couldn't connect (${e.type}). Check the internet on this device.`);
   });
