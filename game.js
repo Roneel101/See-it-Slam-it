@@ -3,7 +3,7 @@
 const COLORS={Red:'#d62828',Blue:'#1d6fd8',Green:'#2a9d4b',Purple:'#8338ec',Orange:'#e8590c',Pink:'#d6336c'};
 const LETTERS='ABCDEFGHIJKLMNOPRSTUVWY';
 // a card is the number of a picture in cards/
-const PICTURE_COUNT=72;
+const PICTURE_COUNT=79;
 function shuffle(a){
   for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
   return a;
