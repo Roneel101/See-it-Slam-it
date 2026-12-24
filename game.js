@@ -21,7 +21,17 @@ let game,clock;
 const guests=new Map(); // connection -> color (or null before picking)
 const online=()=>Object.keys(game.players).filter(c=>game.players[c].online);
 const others=()=>online().filter(c=>c!==game.buzzer);
-const newCards=()=>game.cards=[0,1,2].reduce(a=>[...a,randomCard(a)],[]);
+const newCards=()=>game.cards=[randomCard(game.cards)];
+// every letter comes up once, in a fresh random order, before any repeats
+let letters=[];
+function nextLetter(){
+  if(!letters.length){
+    letters=[...LETTERS];
+    for(let i=letters.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[letters[i],letters[j]]=[letters[j],letters[i]]}
+    if(letters.at(-1)===game.letterWas)letters.unshift(letters.pop());
+  }
+  return game.letterWas=letters.pop();
+}
 
 function newGame(target=10){
   game={phase:'lobby',target,players:{},cards:[],letter:'?',buzzer:null,pick:null,locked:[],votes:{},left:0,max:1,msg:'',sound:'',n:0};
@@ -50,7 +60,7 @@ function reject(why){
   const who=game.buzzer;
   game.players[who].score--;game.locked.push(who);
   Object.assign(game,{buzzer:null,pick:null,votes:{}});
-  if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, fresh pictures!`)}
+  if(online().every(c=>game.locked.includes(c))){newCards();ready(`${why} ${who} loses a point. No winner, new picture!`)}
   else Object.assign(game,{phase:'open',msg:`${why} ${who} loses a point and is out for this letter. Slam it!`});
 }
 function accept(){
@@ -78,12 +88,12 @@ function act(color,a){
   }
   if(!color)return color;
   const g=game;
-  if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=LETTERS[Math.random()*LETTERS.length|0];g.msg='Slam it!';sound('flip')}
+  if(a.type==='flip'&&g.phase==='ready'){g.phase='open';g.letter=nextLetter();g.msg='Slam it!';sound('flip')}
   else if(a.type==='slam'&&g.phase==='open'&&!g.locked.includes(color)){
-    Object.assign(g,{phase:'pick',buzzer:color,msg:`${color}: say your word, then tap its picture!`});sound('slam');
+    Object.assign(g,{phase:'pick',buzzer:color,msg:`${color}: say your word, then tap the picture!`});sound('slam');
     startClock(ANSWER_SECONDS,()=>reject("Time's up!"));
   }
-  else if(a.type==='pick'&&g.phase==='pick'&&color===g.buzzer&&[0,1,2].includes(a.card)){
+  else if(a.type==='pick'&&g.phase==='pick'&&color===g.buzzer&&a.card===0){
     Object.assign(g,{phase:'vote',pick:a.card,votes:{},msg:`Does ${color}'s word fit? Vote!`});
     if(others().length)startClock(VOTE_SECONDS,countVotes);else accept();
   }
@@ -91,7 +101,7 @@ function act(color,a){
     g.votes[color]=!!a.agree;
     if(others().every(c=>c in g.votes))countVotes();
   }
-  else if(a.type==='skip'&&g.phase==='open'){newCards();ready('No winner. Fresh pictures!')}
+  else if(a.type==='skip'&&g.phase==='open'){newCards();ready('No winner. New picture!')}
   return color;
 }
 function start(){
