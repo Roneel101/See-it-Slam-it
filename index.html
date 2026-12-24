@@ -31,7 +31,7 @@ small{opacity:.8}
 #target button[aria-pressed=true]{background:var(--sun);color:var(--ink);box-shadow:0 4px 0 #0005}
 #code{width:9ch;text-transform:uppercase;text-align:center;letter-spacing:.2em;background:var(--paper);color:var(--ink)}
 #room{font-size:3.4rem;letter-spacing:.18em;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 10px 0 22px;box-shadow:0 6px 0 #0004}
-#scores span{border-radius:999px;padding:5px 14px;font-weight:800;box-shadow:0 3px 0 #0004;text-shadow:0 1px 3px #0008}
+.chip{border-radius:999px;padding:5px 14px;font-weight:800;box-shadow:0 3px 0 #0004;text-shadow:0 1px 3px #0008}
 #letter{font-size:min(8vh,72px);font-weight:900;line-height:1;background:var(--paper);color:var(--ink);border-radius:20px;min-width:1.5em;padding:.14em;box-shadow:0 6px 0 #e8476b,0 12px 24px #0006}
 #cards{display:flex;justify-content:center;width:100%}
 .card{width:min(94vw,500px);background:var(--paper);padding:10px;border-radius:24px;box-shadow:0 14px 34px #0007}
@@ -43,6 +43,18 @@ small{opacity:.8}
 #yes{background:#4ade80}
 #no{background:#ff7b8a}
 #mute,#game .menu{padding:6px 14px;font-size:.85rem}
+#banner{font-size:clamp(1.8rem,6vmin,4rem);font-weight:900;border-radius:999px;padding:.2em 1em;box-shadow:0 6px 0 #0005;text-shadow:0 3px 0 #0006}
+.tv .screen{gap:1.6vh;padding:8px}
+.tv .chip{font-size:3.2vmin;padding:.3em 1em}
+.tv #goal{font-size:2.4vmin}
+.tv #room{font-size:16vmin}
+.tv #wait,.tv #lobby>p{font-size:4vmin}
+.tv #letter{font-size:10vh}
+.tv .card{width:auto}
+.tv .card img{width:auto;height:42vh;max-width:90vw;max-height:none}
+.tv #msg{font-size:3.6vmin;min-height:1.5em}
+.tv #game>.row:last-child button{font-size:.75rem;padding:4px 10px}
+.tv #game>.row:not(#scores):not(:last-child){display:none}
 </style>
 </head>
 <body>
@@ -59,13 +71,14 @@ small{opacity:.8}
     <button id="host">Start a new game</button>
     <p>or join one</p>
     <form id="join" class="row"><input id="code" maxlength="4" placeholder="CODE" aria-label="Game code" autocomplete="off" required><button>Join</button></form>
+    <button id="watch" class="plain">📺 Show this game on a TV</button>
     <p id="error" role="alert"></p>
   </div>
 </section>
 <section id="lobby" class="screen" hidden>
   <p>Game code</p><h2 id="room"></h2>
   <button id="share" class="plain">Copy invite link</button>
-  <h3>Pick your color</h3><div class="row" id="colors"></div>
+  <h3 id="pickhead">Pick your color</h3><div class="row" id="colors"></div>
   <div id="hostonly"><p>First to</p><div class="row" id="target"></div></div>
   <button id="start">Start game</button>
   <p id="wait"></p>
@@ -76,6 +89,7 @@ small{opacity:.8}
   <small id="goal"></small>
   <div id="letter">?</div>
   <div id="cards"></div>
+  <div id="banner" hidden></div>
   <div id="msg" aria-live="polite"></div>
   <div class="row">
     <button id="flip">Flip letter</button>

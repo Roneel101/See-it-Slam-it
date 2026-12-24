@@ -21,7 +21,7 @@ function randomCard(taken=[]){
 }
 const PREFIX='letterswat-';
 const $=id=>document.getElementById(id);
-let peer,hostConn,state,me=null,isHost=false,code='';
+let peer,hostConn,state,me=null,isHost=false,code='',tv=false; // tv: a big screen that only watches
 
 // lets a phone that dropped or refreshed reclaim its own color
 const pid=localStorage.pid??=Math.random().toString(36).slice(2);
@@ -134,7 +134,7 @@ function fail(text){const old=peer;peer=null;old?.destroy();state=me=hostConn=nu
 // drop any earlier attempt, for example after a double tap on Join
 function reset(){const old=peer;peer=null;old?.destroy();state=me=hostConn=null;shown='';heard=0}
 function hostGame(){
-  reset();
+  reset();tv=false;
   code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
   isHost=true;guests.clear();newGame();
   const mine=peer=new Peer(PREFIX+code,window.PEER_OPTIONS);
@@ -147,9 +147,9 @@ function hostGame(){
     else fail("Couldn't start a game. Check your internet and try again.");
   });
 }
-function joinGame(c){
+function joinGame(c,asTv=false){
   reset();
-  code=c.toUpperCase();isHost=false;
+  code=c.toUpperCase();isHost=false;tv=asTv;
   const mine=peer=new Peer(window.PEER_OPTIONS);
   setTimeout(()=>{if(peer===mine&&!state)fail("Couldn't reach that game. Check the code and try again.")},12000);
   mine.on('open',()=>{
@@ -160,7 +160,7 @@ function joinGame(c){
       const first=!state;me=d.you;show(d.state);
       // after a refresh or a drop, take the same color again
       const last=sessionStorage.getItem('color-'+code);
-      if(first&&!me&&last)tap({type:'color',color:last});
+      if(first&&!me&&last&&!tv)tap({type:'color',color:last});
     });
     hostConn.on('close',()=>{
       if(peer!==mine)return; // we left on purpose
@@ -214,7 +214,13 @@ const SOUND={
   no:()=>beep(160,.35,'sawtooth'),
   win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.15))
 };
-function screen(id){['home','lobby','game'].forEach(s=>$(s).hidden=s!==id)}
+function screen(id){
+  ['home','lobby','game'].forEach(s=>$(s).hidden=s!==id);
+  document.body.classList.toggle('tv',tv&&id!=='home');
+}
+function chip(name,text){
+  const t=document.createElement('span');t.className='chip';t.style.background=COLORS[name];t.textContent=text;return t;
+}
 let shown='';
 function pop(el){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -227,9 +233,16 @@ function show(s){
   if(s.n!==heard){heard=s.n;SOUND[s.sound]?.()}
   const playing=Object.entries(s.players).filter(([,p])=>p.online);
   // someone who joins late, or returns, picks a color first
-  if(s.phase==='lobby'||!me){
+  if(s.phase==='lobby'||(!me&&!tv)){
     screen('lobby');
     $('room').textContent=code;
+    $('share').hidden=$('pickhead').hidden=tv;
+    if(tv){
+      $('colors').replaceChildren(...playing.map(([name])=>chip(name,name)));
+      $('hostonly').hidden=$('start').hidden=true;
+      $('wait').textContent=playing.length?`Waiting for the game to start…`:'Join on your phone with this code.';
+      return;
+    }
     $('colors').replaceChildren(...Object.entries(COLORS).map(([name,hex])=>{
       const b=document.createElement('button');b.className='swatch';b.style.background=hex;
       const taken=s.players[name]?.online;
@@ -246,9 +259,15 @@ function show(s){
   }
   screen('game');
   $('scores').replaceChildren(...Object.entries(s.players).map(([name,p])=>{
-    const t=document.createElement('span');t.style.background=COLORS[name];
-    t.textContent=`${name===me?'You':name}: ${p.score}${p.online?'':' (away)'}`;return t;
+    return chip(name,`${name===me?'You':name}: ${p.score}${p.online?'':' (away)'}`);
   }));
+  // the big screen announces who slammed
+  const banner=$('banner');
+  banner.hidden=!(tv&&s.buzzer);
+  if(!banner.hidden&&banner.dataset.who!==s.buzzer){
+    banner.textContent=`✋ ${s.buzzer} slammed it!`;banner.style.background=COLORS[s.buzzer];pop(banner);
+  }
+  banner.dataset.who=s.buzzer||'';
   if($('letter').textContent!==s.letter){$('letter').textContent=s.letter;pop($('letter'))}
   $('goal').textContent=`First to ${s.target}`;
   const mine=s.buzzer===me,voting=s.phase==='vote'&&!mine;
@@ -261,7 +280,9 @@ function show(s){
       pop(d);return d;
     }));
   }
-  $('msg').textContent=voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
+  const voters=playing.filter(([name])=>name!==s.buzzer).length;
+  $('msg').textContent=tv&&s.phase==='vote'?`Say your word! ${Object.keys(s.votes).length} of ${voters} voted`
+    :voting&&me in s.votes?'Vote sent. Waiting for the others…':s.msg;
   $('flip').hidden=s.phase!=='ready';
   $('yes').hidden=$('no').hidden=!voting||me in s.votes;
   $('skip').hidden=$('newletter').hidden=s.phase!=='open';
@@ -269,6 +290,7 @@ function show(s){
   $('slam').style.backgroundColor=COLORS[me];
   $('slam').hidden=s.phase==='over';
   $('slam').disabled=s.phase!=='open'||s.locked.includes(me);
+  if(tv)['flip','yes','no','skip','newletter','again','slam'].forEach(id=>$(id).hidden=true);
 }
 
 [5,10,15].forEach(n=>{
@@ -277,6 +299,10 @@ function show(s){
 });
 $('host').onclick=()=>{$('error').textContent='';state=null;hostGame()};
 $('join').onsubmit=e=>{e.preventDefault();$('error').textContent='Connecting…';state=null;joinGame($('code').value.trim())};
+$('watch').onclick=()=>{
+  if(!$('code').reportValidity())return;
+  $('error').textContent='Connecting…';joinGame($('code').value.trim(),true);
+};
 $('start').onclick=start;
 document.querySelectorAll('.menu').forEach(b=>b.onclick=leave);
 $('again').onclick=()=>{game.phase='lobby';for(const c of Object.keys(game.players))if(!game.players[c].online)delete game.players[c];send()};
