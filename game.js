@@ -9,7 +9,8 @@ function shuffle(a){
   return a;
 }
 // every picture comes up once before any repeats, even across games and refreshes
-let deck=JSON.parse(localStorage.deck||'[]');
+// a saved shuffle is thrown away when pictures have been added since
+let deck=+localStorage.deckSize===PICTURE_COUNT?JSON.parse(localStorage.deck||'[]'):[];
 function randomCard(taken=[]){
   if(!deck.length){
     deck=shuffle(Array.from({length:PICTURE_COUNT},(_,i)=>i+1));
@@ -17,6 +18,7 @@ function randomCard(taken=[]){
   }
   const c=deck.pop();
   localStorage.deck=JSON.stringify(deck);
+  localStorage.deckSize=PICTURE_COUNT;
   return c;
 }
 const PREFIX='letterswat-';
