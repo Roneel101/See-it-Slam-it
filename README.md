@@ -13,4 +13,6 @@ Scan the QR code to join. If the host's phone closes the game, open the page aga
 
 ## How it works
 
-A static site (GitHub Pages). Phones connect to each other with [PeerJS](https://peerjs.com) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (both bundled, MIT license), which uses its free public server to introduce them. The phone that started the game must stay open.
+A static site (GitHub Pages). Devices talk through a small Cloudflare Worker (`relay/`), so they can be on any network. It only passes messages along; the phone that started the game is the referee and must stay open. QR codes use [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (bundled, MIT license).
+
+To redeploy the relay: `cd relay && npx wrangler deploy`, and set `RELAY_URL` in `relay.js` if the address changes.
